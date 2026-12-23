@@ -1,8 +1,10 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
 /// SPEC: docs/spec.md — "Which combination may be claimed".
-final class HotkeyDefaultSeedTests: XCTestCase {
+@Suite(.serialized)
+final class HotkeyDefaultSeedTests {
     private func makeDefaults() -> UserDefaults {
         let suite = "HotkeyDefaultSeedTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -22,49 +24,48 @@ final class HotkeyDefaultSeedTests: XCTestCase {
         ]
     }
 
-    func testAFreshInstallIsLeftAloneSoEverythingStaysOn() {
+    @Test func testAFreshInstallIsLeftAloneSoEverythingStaysOn() {
         let defaults = makeDefaults()
-        XCTAssertEqual(HotkeyDefaultSeed.run(defaults: defaults, freshInstall: true, actions: actions), 0)
-        XCTAssertNil(defaults.string(forKey: "hotkey_timer"))
-        XCTAssertNil(defaults.string(forKey: "hotkey_awake"))
+        #expect(HotkeyDefaultSeed.run(defaults: defaults, freshInstall: true, actions: actions) == 0)
+        #expect((defaults.string(forKey: "hotkey_timer")) == nil)
+        #expect((defaults.string(forKey: "hotkey_awake")) == nil)
     }
 
-    func testAnUpdateFreezesTheCombosItEffectivelyHad() {
+    @Test func testAnUpdateFreezesTheCombosItEffectivelyHad() {
         let defaults = makeDefaults()
-        XCTAssertEqual(HotkeyDefaultSeed.run(defaults: defaults, freshInstall: false, actions: actions), 2)
-        XCTAssertEqual(defaults.string(forKey: "hotkey_timer"), "\(controlOption):17")
-        XCTAssertNil(defaults.string(forKey: "hotkey_mute"), "an action with no factory combo needs no freeze")
+        #expect(HotkeyDefaultSeed.run(defaults: defaults, freshInstall: false, actions: actions) == 2)
+        #expect(defaults.string(forKey: "hotkey_timer") == "\(controlOption):17")
+        #expect((defaults.string(forKey: "hotkey_mute")) == nil, "an action with no factory combo needs no freeze")
     }
 
-    func testAKeyTheUserAlreadyTouchedIsNeverRewritten() {
+    @Test func testAKeyTheUserAlreadyTouchedIsNeverRewritten() {
         let defaults = makeDefaults()
         defaults.set("custom", forKey: "hotkey_timer")
         defaults.set("", forKey: "hotkey_awake")
         HotkeyDefaultSeed.run(defaults: defaults, freshInstall: false, actions: actions)
-        XCTAssertEqual(defaults.string(forKey: "hotkey_timer"), "custom")
-        XCTAssertEqual(defaults.string(forKey: "hotkey_awake"), "")
+        #expect(defaults.string(forKey: "hotkey_timer") == "custom")
+        #expect(defaults.string(forKey: "hotkey_awake") == "")
     }
 
-    func testTheInstallClassIsCapturedOnlyOnce() {
+    @Test func testTheInstallClassIsCapturedOnlyOnce() {
         let defaults = makeDefaults()
         HotkeyDefaultSeed.run(defaults: defaults, freshInstall: true, actions: actions)
-        XCTAssertEqual(HotkeyDefaultSeed.run(defaults: defaults, freshInstall: false, actions: actions), 0)
-        XCTAssertNil(defaults.string(forKey: "hotkey_timer"),
-                     "a fresh install stays fresh once the wizard is behind it")
+        #expect(HotkeyDefaultSeed.run(defaults: defaults, freshInstall: false, actions: actions) == 0)
+        #expect((defaults.string(forKey: "hotkey_timer")) == nil, "a fresh install stays fresh once the wizard is behind it")
     }
 
-    func testAModuleAddedByALaterUpdateFreezesForAnUpdatedInstall() {
+    @Test func testAModuleAddedByALaterUpdateFreezesForAnUpdatedInstall() {
         let defaults = makeDefaults()
         HotkeyDefaultSeed.run(defaults: defaults, freshInstall: false, actions: actions)
         let added = ModuleAction(id: "open", storageKey: "hotkey_newmodule", hotKeyID: 50,
                                  defaultCombo: ModuleCombo(keyCode: 5, modifiers: controlOption))
-        XCTAssertEqual(HotkeyDefaultSeed.run(defaults: defaults, freshInstall: false, actions: actions + [added]), 1)
-        XCTAssertEqual(defaults.string(forKey: "hotkey_newmodule"), "\(controlOption):5")
+        #expect(HotkeyDefaultSeed.run(defaults: defaults, freshInstall: false, actions: actions + [added]) == 1)
+        #expect(defaults.string(forKey: "hotkey_newmodule") == "\(controlOption):5")
     }
 
-    func testFreezingIsSteadyOnceEverythingIsWritten() {
+    @Test func testFreezingIsSteadyOnceEverythingIsWritten() {
         let defaults = makeDefaults()
         HotkeyDefaultSeed.run(defaults: defaults, freshInstall: false, actions: actions)
-        XCTAssertEqual(HotkeyDefaultSeed.run(defaults: defaults, freshInstall: false, actions: actions), 0)
+        #expect(HotkeyDefaultSeed.run(defaults: defaults, freshInstall: false, actions: actions) == 0)
     }
 }

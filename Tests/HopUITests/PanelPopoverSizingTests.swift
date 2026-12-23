@@ -1,32 +1,34 @@
 import AppKit
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class PanelPopoverSizingTests: XCTestCase {
+final class PanelPopoverSizingTests {
     private static var retainedFixtures: [AnyObject] = []
 
-    func testRepeatedCompactMeasurementRepairsAHeightRestoredByAppKit() {
+    @Test func testRepeatedCompactMeasurementRepairsAHeightRestoredByAppKit() {
         let popover = NSPopover()
         let compact = NSSize(width: 368, height: 400)
-        XCTAssertTrue(PanelPopoverSizing.apply(compact, to: popover))
+        #expect(PanelPopoverSizing.apply(compact, to: popover))
         popover.contentSize = NSSize(width: 368, height: 800)
-        XCTAssertTrue(PanelPopoverSizing.apply(compact, to: popover))
-        XCTAssertEqual(popover.contentSize, compact)
+        #expect(PanelPopoverSizing.apply(compact, to: popover))
+        #expect(popover.contentSize == compact)
     }
 
-    func testCorrectActualHeightDoesNotResizeAgain() {
+    @Test func testCorrectActualHeightDoesNotResizeAgain() {
         let popover = NSPopover()
         let compact = NSSize(width: 368, height: 400)
         PanelPopoverSizing.apply(compact, to: popover)
-        XCTAssertFalse(PanelPopoverSizing.apply(compact, to: popover))
+        #expect(!(PanelPopoverSizing.apply(compact, to: popover)))
     }
 
-    func testTallContentClampAlsoFitsTheMeasuredWholePopoverInItsViewport() throws {
+    @Test func testTallContentClampAlsoFitsTheMeasuredWholePopoverInItsViewport() throws {
         _ = NSApplication.shared
-        let screen = try XCTUnwrap(NSScreen.screens.first, "A native display is required to measure popover chrome")
+        let screen = try #require(NSScreen.screens.first, "A native display is required to measure popover chrome")
         let availableHeight = min(CGFloat(600), screen.visibleFrame.height - 80)
-        XCTAssertGreaterThan(availableHeight, 200)
+        #expect((availableHeight) > (200))
         let desired = PanelHeightLimit.clamp(NSSize(width: 368, height: 1200),
                                             screenVisibleHeight: availableHeight)
         let controller = NSViewController()
@@ -48,13 +50,12 @@ final class PanelPopoverSizingTests: XCTestCase {
         PanelPopoverSizing.apply(desired, to: popover)
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        let frame = try XCTUnwrap(controller.view.window?.frame, "The native popover must produce a window")
-        XCTAssertTrue(popover.isShown)
-        XCTAssertGreaterThan(frame.height, 0)
-        XCTAssertEqual(popover.contentSize.height, desired.height, accuracy: 0.5)
+        let frame = try #require(controller.view.window?.frame, "The native popover must produce a window")
+        #expect(popover.isShown)
+        #expect((frame.height) > (0))
+        #expect(abs((popover.contentSize.height) - (desired.height)) <= 0.5)
         let measuredChrome = frame.height - popover.contentSize.height
-        XCTAssertGreaterThan(measuredChrome, 0)
-        XCTAssertLessThanOrEqual(frame.height, availableHeight,
-            "Whole popover \(frame.height) must fit viewport \(availableHeight); content \(popover.contentSize.height), native chrome \(measuredChrome)")
+        #expect((measuredChrome) > (0))
+        #expect((frame.height) <= (availableHeight), "Whole popover \(frame.height) must fit viewport \(availableHeight); content \(popover.contentSize.height), native chrome \(measuredChrome)")
     }
 }

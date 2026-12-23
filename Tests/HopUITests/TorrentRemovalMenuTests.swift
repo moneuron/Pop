@@ -1,13 +1,15 @@
 import AppKit
 import SwiftUI
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class TorrentRemovalMenuTests: XCTestCase {
+final class TorrentRemovalMenuTests {
     private let rowWidth: CGFloat = 312
 
-    func testTheThreeChoicesShareOneColourOnOneLine() throws {
+    @Test func testTheThreeChoicesShareOneColourOnOneLine() throws {
         let defaults = UserDefaults.standard
         let savedTheme = defaults.object(forKey: Theme.themeKey)
         defer {
@@ -18,7 +20,7 @@ final class TorrentRemovalMenuTests: XCTestCase {
             defaults.set(dark ? "dark" : "light", forKey: Theme.themeKey)
             let bitmap = try render(menu(lang).frame(width: rowWidth).padding(12).background(Theme.background)
                 .environment(\.colorScheme, dark ? .dark : .light))
-            XCTAssertLessThanOrEqual(bitmap.size.height, 24 + 20, "one compact line")
+            #expect((bitmap.size.height) <= (24 + 20), "one compact line")
             if let path = ProcessInfo.processInfo.environment["HOP_TORRENT_RENDER_DIR"],
                let png = bitmap.representation(using: .png, properties: [:]) {
                 try png.write(to: URL(fileURLWithPath: path)
@@ -29,14 +31,14 @@ final class TorrentRemovalMenuTests: XCTestCase {
                 guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
                 if c.redComponent - max(c.greenComponent, c.blueComponent) > 0.25 { warm += 1 }
             } }
-            XCTAssertEqual(warm, 0, "no choice is painted as the dangerous default")
+            #expect((warm) == (0), "no choice is painted as the dangerous default")
         }
     }
 
-    func testEveryLanguageFitsTheRowWithoutShrinking() throws {
+    @Test func testEveryLanguageFitsTheRowWithoutShrinking() throws {
         for lang in AppLanguage.allCases {
             let host = NSHostingView(rootView: menu(lang).fixedSize())
-            XCTAssertLessThanOrEqual(host.fittingSize.width, rowWidth, "\(lang.rawValue) labels overflow the row")
+            #expect((host.fittingSize.width) <= (rowWidth), "\(lang.rawValue) labels overflow the row")
         }
     }
 
@@ -54,7 +56,7 @@ final class TorrentRemovalMenuTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
         host.setFrameSize(size); window.setContentSize(size); host.layoutSubtreeIfNeeded()
-        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
         return bitmap
     }

@@ -1,9 +1,11 @@
 import HopCore
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class VPNSwitchIntentTests: XCTestCase {
+final class VPNSwitchIntentTests {
     private final class Box: @unchecked Sendable {
         let lock = NSLock()
         var state = "Connected"
@@ -31,32 +33,32 @@ final class VPNSwitchIntentTests: XCTestCase {
         for _ in 0..<400 where !done() { try? await Task.sleep(nanoseconds: 5_000_000) }
     }
 
-    func testSwitchFlipsOnClickBeforeTheCommandReturns() async {
+    @Test func testSwitchFlipsOnClickBeforeTheCommandReturns() async {
         let box = Box(); box.gate = DispatchSemaphore(value: 0)
         let vpn = make(box)
         vpn.refresh()
         await settle(vpn) { !vpn.configurations.isEmpty }
         let row = vpn.configurations[0]
-        XCTAssertTrue(vpn.shownOn(row))
+        #expect(vpn.shownOn(row))
         vpn.toggle(row)
-        XCTAssertFalse(vpn.shownOn(row))
+        #expect(!(vpn.shownOn(row)))
         box.gate?.signal()
     }
 
-    func testRefusedStartGivesTheSwitchBack() async {
+    @Test func testRefusedStartGivesTheSwitchBack() async {
         let box = Box(); box.state = "Disconnected"; box.startOK = false
         let vpn = make(box)
         vpn.refresh()
         await settle(vpn) { !vpn.configurations.isEmpty }
         let row = vpn.configurations[0]
-        XCTAssertFalse(vpn.shownOn(row))
+        #expect(!(vpn.shownOn(row)))
         vpn.toggle(row)
-        XCTAssertTrue(vpn.shownOn(row))
+        #expect(vpn.shownOn(row))
         await settle(vpn) { vpn.pending.isEmpty }
-        XCTAssertFalse(vpn.shownOn(row))
+        #expect(!(vpn.shownOn(row)))
     }
 
-    func testStaleReplyCannotOverrideANewerClick() async {
+    @Test func testStaleReplyCannotOverrideANewerClick() async {
         let box = Box(); box.gate = DispatchSemaphore(value: 0)
         let vpn = make(box)
         vpn.refresh()
@@ -64,21 +66,21 @@ final class VPNSwitchIntentTests: XCTestCase {
         let row = vpn.configurations[0]
         vpn.toggle(row)            // off
         vpn.toggle(row)            // back on, before the first command returned
-        XCTAssertTrue(vpn.shownOn(row))
+        #expect(vpn.shownOn(row))
         box.gate?.signal(); box.gate?.signal()
         await settle(vpn) { box.lock.lock(); defer { box.lock.unlock() }; return box.calls.filter { $0.contains("start") }.count == 1 }
-        XCTAssertTrue(vpn.shownOn(row))
+        #expect(vpn.shownOn(row))
     }
 
-    func testStartGoesThroughSystemConfigurationAndTheRestThroughTheTool() {
+    @Test func testStartGoesThroughSystemConfigurationAndTheRestThroughTheTool() {
         var started: [String] = []
         var ran: [[String]] = []
         let start = VPNController.execute(["/usr/sbin/scutil", "--nc", "start", "ID"],
                                           start: { started.append($0); return true }, run: { ran.append($0); return ("", true) })
         let stop = VPNController.execute(["/usr/sbin/scutil", "--nc", "stop", "ID"],
                                          start: { started.append($0); return true }, run: { ran.append($0); return ("", true) })
-        XCTAssertTrue(start.ok && stop.ok)
-        XCTAssertEqual(started, ["ID"])
-        XCTAssertEqual(ran, [["/usr/sbin/scutil", "--nc", "stop", "ID"]])
+        #expect(start.ok && stop.ok)
+        #expect(started == ["ID"])
+        #expect(ran == [["/usr/sbin/scutil", "--nc", "stop", "ID"]])
     }
 }

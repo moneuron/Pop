@@ -1,11 +1,13 @@
 import AppKit
 import HopCore
 import SwiftUI
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class PanelLegacyHeightTests: XCTestCase {
+final class PanelLegacyHeightTests {
     private static var retained: [AnyObject] = []
 
     private final class Content: ObservableObject {
@@ -25,15 +27,15 @@ final class PanelLegacyHeightTests: XCTestCase {
         }
     }
 
-    func testShortSpaceDoesNotKeepThePreviousTallWindow() {
+    @Test func testShortSpaceDoesNotKeepThePreviousTallWindow() {
         checkHeights([700, 200, 500, 200])
     }
 
-    func testTallSpaceDoesNotKeepThePreviousShortWindow() {
+    @Test func testTallSpaceDoesNotKeepThePreviousShortWindow() {
         checkHeights([200, 700, 350, 700])
     }
 
-    func testRealPanelFitsEachSpaceFromEitherInitialSpace() throws {
+    @Test func testRealPanelFitsEachSpaceFromEitherInitialSpace() async throws {
         let defaults = UserDefaults.standard
         let migrationKeys = [SettingsKey.trackerTabSeeded, SettingsKey.todosSeeded,
             SettingsKey.moduleVisibilityMigrated, SettingsKey.canonicalLayoutSeeded,
@@ -51,15 +53,14 @@ final class PanelLegacyHeightTests: XCTestCase {
         }
         for key in migrationKeys { defaults.set(true, forKey: key) }
         defaults.set(false, forKey: "onboardingDone")
-        let tall = PanelTab(icon: "house", moduleKeys: ["timer", "awake", "clipboard", "keyboard", "windows"])
-        let short = PanelTab(icon: "tray", moduleKeys: ["archive", "color", "convert"])
+        let tall = PanelTab(icon: "house", moduleKeys: ["awake", "vpn", "keyboard", "todos"])
+        let short = PanelTab(icon: "tray", moduleKeys: ["torrent"])
         let tabs = [tall, short]
         let inactive = ModuleCatalog.allIDs.filter { !Set(tabs.flatMap(\.moduleKeys)).contains($0) }
         for initial in [0, 1] {
             defaults.set(PanelTabsModel(tabs: tabs, inactive: inactive).encoded(), forKey: SettingsKey.panelTabs)
             defaults.set(tabs[initial].id.uuidString, forKey: "activeSpaceID")
             let model = AppModel(preview: true)
-            model.clipboard.clear()
             model.panelScreenVisibleHeight = 1200
             model.isPanelOpen = { true }
             let controller = IntegralSizeHostingController(rootView: AnyView(
@@ -86,17 +87,16 @@ final class PanelLegacyHeightTests: XCTestCase {
                 model.openTab = .space(tabs[index].id)
                 for _ in 0..<20 {
                     controller.view.layoutSubtreeIfNeeded()
-                    RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                    try? await Task.sleep(nanoseconds: 15_000_000)
                 }
-                let measured = try XCTUnwrap(reported)
-                XCTAssertFalse(window.isVisible)
-                XCTAssertEqual(window.contentLayoutRect.height, measured.height, accuracy: 1)
-                XCTAssertEqual(controller.view.frame.height, measured.height, accuracy: 1)
-                if let previous = heights[index] { XCTAssertEqual(measured.height, previous, accuracy: 1) }
+                let measured = try #require(reported)
+                #expect(!(window.isVisible))
+                #expect(abs((window.contentLayoutRect.height) - (measured.height)) <= 1)
+                #expect(abs((controller.view.frame.height) - (measured.height)) <= 1)
+                if let previous = heights[index] { #expect(abs((measured.height) - (previous)) <= 1) }
                 heights[index] = measured.height
             }
-            XCTAssertGreaterThan(try XCTUnwrap(heights[0]), try XCTUnwrap(heights[1]) + 100)
-            model.soundCallMix.shutdown()
+            #expect((try #require(heights[0])) > (try #require(heights[1]) + 100))
             Self.retained.append(contentsOf: [model as AnyObject, controller, window])
         }
     }
@@ -117,11 +117,9 @@ final class PanelLegacyHeightTests: XCTestCase {
                 controller.view.layoutSubtreeIfNeeded()
                 RunLoop.main.run(until: Date().addingTimeInterval(0.01))
             }
-            XCTAssertFalse(window.isVisible, file: file, line: line)
-            XCTAssertEqual(window.contentLayoutRect.height, height, accuracy: 1,
-                "The requested space height must survive deferred hosting layout", file: file, line: line)
-            XCTAssertEqual(controller.view.frame.height, height, accuracy: 1,
-                "Hosting must not leave a blank band outside the active space", file: file, line: line)
+            #expect(!(window.isVisible))
+            #expect(abs((window.contentLayoutRect.height) - (height)) <= 1, "The requested space height must survive deferred hosting layout")
+            #expect(abs((controller.view.frame.height) - (height)) <= 1, "Hosting must not leave a blank band outside the active space")
         }
         Self.retained.append(contentsOf: [content as AnyObject, controller, window])
     }

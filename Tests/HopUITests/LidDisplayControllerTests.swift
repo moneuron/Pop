@@ -1,8 +1,10 @@
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class LidDisplayControllerTests: XCTestCase {
+final class LidDisplayControllerTests {
     @MainActor
     private final class Display {
         var closed: Bool? = false
@@ -23,32 +25,32 @@ final class LidDisplayControllerTests: XCTestCase {
         }
     }
 
-    func testClosingSleepsOnceAndOpeningWakesOnce() {
+    @Test func testClosingSleepsOnceAndOpeningWakesOnce() {
         let display = Display()
         let controller = display.controller()
         controller.start()
         defer { controller.stop() }
-        XCTAssertTrue(display.events.isEmpty)
+        #expect(display.events.isEmpty)
         display.closed = true
         controller.refresh()
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep"])
+        #expect(display.events == ["sleep"])
         display.closed = false
         controller.refresh()
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep", "wake"])
+        #expect(display.events == ["sleep", "wake"])
     }
 
-    func testStartingWithTheLidClosedSleepsImmediately() {
+    @Test func testStartingWithTheLidClosedSleepsImmediately() {
         let display = Display()
         display.closed = true
         let controller = display.controller()
         controller.start()
         defer { controller.stop() }
-        XCTAssertEqual(display.events, ["sleep"])
+        #expect(display.events == ["sleep"])
     }
 
-    func testExternalDisplayOnlyDimsBuiltin() {
+    @Test func testExternalDisplayOnlyDimsBuiltin() {
         let display = Display()
         display.external = true
         display.closed = true
@@ -56,13 +58,13 @@ final class LidDisplayControllerTests: XCTestCase {
         controller.start()
         defer { controller.stop() }
         controller.refresh()
-        XCTAssertEqual(display.events, ["dim"])
+        #expect(display.events == ["dim"])
         display.closed = false
         controller.refresh()
-        XCTAssertEqual(display.events, ["dim", "restore"])
+        #expect(display.events == ["dim", "restore"])
     }
 
-    func testPluggingAndUnpluggingExternalDisplayWhileClosed() {
+    @Test func testPluggingAndUnpluggingExternalDisplayWhileClosed() {
         let display = Display()
         display.closed = true
         let controller = display.controller()
@@ -70,13 +72,13 @@ final class LidDisplayControllerTests: XCTestCase {
         defer { controller.stop() }
         display.external = true
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep", "wake", "dim"])
+        #expect(display.events == ["sleep", "wake", "dim"])
         display.external = false
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep", "wake", "dim", "restore", "sleep"])
+        #expect(display.events == ["sleep", "wake", "dim", "restore", "sleep"])
     }
 
-    func testFailedSleepDimsWithoutSpawningRepeatedCommands() {
+    @Test func testFailedSleepDimsWithoutSpawningRepeatedCommands() {
         let display = Display()
         display.closed = true
         display.sleepSucceeds = false
@@ -85,17 +87,17 @@ final class LidDisplayControllerTests: XCTestCase {
         defer { controller.stop() }
         controller.refresh()
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep", "dim"])
+        #expect(display.events == ["sleep", "dim"])
         display.closed = false
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep", "dim", "restore"])
+        #expect(display.events == ["sleep", "dim", "restore"])
         display.closed = true
         display.sleepSucceeds = true
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep", "dim", "restore", "sleep"])
+        #expect(display.events == ["sleep", "dim", "restore", "sleep"])
     }
 
-    func testFailedWakeIsRetriedBeforeDimmingExternalConfiguration() {
+    @Test func testFailedWakeIsRetriedBeforeDimmingExternalConfiguration() {
         let display = Display()
         display.closed = true
         let controller = display.controller()
@@ -104,26 +106,26 @@ final class LidDisplayControllerTests: XCTestCase {
         display.external = true
         display.wakeSucceeds = false
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep", "wake"])
+        #expect(display.events == ["sleep", "wake"])
         display.wakeSucceeds = true
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep", "wake", "wake", "dim"])
+        #expect(display.events == ["sleep", "wake", "wake", "dim"])
     }
 
-    func testUnknownDisplayInventoryDoesNotSleep() {
+    @Test func testUnknownDisplayInventoryDoesNotSleep() {
         let display = Display()
         display.closed = true
         display.external = nil
         let controller = display.controller()
         controller.start()
         defer { controller.stop() }
-        XCTAssertTrue(display.events.isEmpty)
+        #expect(display.events.isEmpty)
         display.external = false
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep"])
+        #expect(display.events == ["sleep"])
     }
 
-    func testUnknownLidStateDoesNotWakeSleepingDisplay() {
+    @Test func testUnknownLidStateDoesNotWakeSleepingDisplay() {
         let display = Display()
         display.closed = true
         let controller = display.controller()
@@ -131,10 +133,10 @@ final class LidDisplayControllerTests: XCTestCase {
         defer { controller.stop() }
         display.closed = nil
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep"])
+        #expect(display.events == ["sleep"])
     }
 
-    func testStoppingWhileClosedDoesNotWakeDisplay() {
+    @Test func testStoppingWhileClosedDoesNotWakeDisplay() {
         let display = Display()
         display.closed = true
         let controller = display.controller()
@@ -142,20 +144,20 @@ final class LidDisplayControllerTests: XCTestCase {
         controller.stop()
         display.closed = false
         controller.refresh()
-        XCTAssertEqual(display.events, ["sleep"])
+        #expect(display.events == ["sleep"])
     }
 
-    func testStoppingWithAnOpenLidWakesOwnedDisplay() {
+    @Test func testStoppingWithAnOpenLidWakesOwnedDisplay() {
         let display = Display()
         display.closed = true
         let controller = display.controller()
         controller.start()
         display.closed = false
         controller.stop()
-        XCTAssertEqual(display.events, ["sleep", "wake"])
+        #expect(display.events == ["sleep", "wake"])
     }
 
-    func testStoppingRestoresDimmingAndRestartRechecksState() {
+    @Test func testStoppingRestoresDimmingAndRestartRechecksState() {
         let display = Display()
         display.closed = true
         display.external = true
@@ -164,10 +166,10 @@ final class LidDisplayControllerTests: XCTestCase {
         controller.stop()
         controller.start()
         controller.stop()
-        XCTAssertEqual(display.events, ["dim", "restore", "dim", "restore"])
+        #expect(display.events == ["dim", "restore", "dim", "restore"])
     }
 
-    func testRestartRetriesWakeThatFailedDuringStop() {
+    @Test func testRestartRetriesWakeThatFailedDuringStop() {
         let display = Display()
         display.closed = true
         let controller = display.controller()
@@ -178,6 +180,6 @@ final class LidDisplayControllerTests: XCTestCase {
         display.wakeSucceeds = true
         controller.start()
         controller.stop()
-        XCTAssertEqual(display.events, ["sleep", "wake", "wake"])
+        #expect(display.events == ["sleep", "wake", "wake"])
     }
 }

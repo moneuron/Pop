@@ -1,15 +1,17 @@
 import AppKit
 import SwiftUI
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class SpaceTabButtonTests: XCTestCase {
+final class SpaceTabButtonTests {
     // WORKAROUND: XCTest crashes while draining this synthetic window's
     // autorelease pool on macOS 26; keep the fixture until the process exits.
     private static var retainedFixtures: [AnyObject] = []
 
-    func testInactivePanelTabAcceptsFirstClick() {
+    @Test func testInactivePanelTabAcceptsFirstClick() {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 80),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -22,7 +24,7 @@ final class SpaceTabButtonTests: XCTestCase {
                                       modifierFlags: [], timestamp: 0,
                                       windowNumber: window.windowNumber, context: nil,
                                       eventNumber: 1, clickCount: 1, pressure: 1)!
-        XCTAssertTrue(host.acceptsFirstMouse(for: event))
+        #expect(host.acceptsFirstMouse(for: event))
         Self.retainedFixtures.append(contentsOf: [window, host, event])
     }
 }

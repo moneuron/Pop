@@ -1,30 +1,33 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
-final class SettingsModuleGroupsTests: XCTestCase {
-    func testEveryModuleAppearsExactlyOnceInFiveLogicalGroups() {
+@Suite(.serialized)
+final class SettingsModuleGroupsTests {
+    @Test func testEveryModuleAppearsExactlyOnceInLogicalGroups() {
         let groups = ModuleCatalog.settingsGroups(in: [])
-        XCTAssertEqual(groups.map(\.id), ["time", "files", "screen", "system", "network"])
+        #expect(groups.map(\.id) == ["time", "system", "network"])
         let ids = groups.flatMap(\.modules)
-        XCTAssertEqual(ids.count, Set(ids).count)
-        XCTAssertEqual(Set(ids), Set(ModuleCatalog.allIDs))
-        XCTAssertEqual(groups.first { $0.id == "time" }?.modules, ["timer", "tracker", "todos"])
-        XCTAssertEqual(Set(groups.first { $0.id == "screen" }?.modules ?? []),
-                       ["color", "ocr", "shot", "annotate", "prompter", "windows"])
+        #expect(ids.count == Set(ids).count)
+        #expect(Set(ids) == Set(ModuleCatalog.allIDs))
+        #expect(groups.first { $0.id == "time" }?.modules == ["todos"])
+        #expect(Set(groups.first { $0.id == "system" }?.modules ?? []) == ["awake", "keyboard"])
+        #expect(Set(groups.first { $0.id == "network" }?.modules ?? []) == ["vpn", "torrent"])
     }
 
-    func testPanelOrderWinsWithinEachGroupWithoutMovingBetweenGroups() {
-        let groups = ModuleCatalog.settingsGroups(in: ["vpn", "todos", "timer", "system", "tracker"])
-        XCTAssertEqual(groups.first?.modules, ["todos", "timer", "tracker"])
-        XCTAssertEqual(groups.last?.modules.first, "vpn")
-        XCTAssertEqual(groups.map(\.id), ["time", "files", "screen", "system", "network"])
+    @Test func testPanelOrderWinsWithinEachGroupWithoutMovingBetweenGroups() {
+        let groups = ModuleCatalog.settingsGroups(in: ["vpn", "todos", "keyboard", "awake"])
+        #expect(groups.first?.modules == ["todos"])
+        #expect(groups.first { $0.id == "system" }?.modules == ["keyboard", "awake"])
+        #expect(groups.last?.modules.first == "vpn")
+        #expect(groups.map(\.id) == ["time", "system", "network"])
     }
 
-    func testUnknownDuplicateAndMissingPanelIDsNeverDropOrDuplicateModules() {
-        let groups = ModuleCatalog.settingsGroups(in: ["unknown", "apps:custom", "sound", "sound"])
-        XCTAssertEqual(groups.flatMap(\.modules).count, ModuleCatalog.allIDs.count)
-        XCTAssertEqual(Set(groups.flatMap(\.modules)), Set(ModuleCatalog.allIDs))
-        XCTAssertEqual(groups.first { $0.id == "system" }?.modules.first, "sound")
-        XCTAssertEqual(groups, ModuleCatalog.settingsGroups(in: ["sound"]))
+    @Test func testUnknownDuplicateAndMissingPanelIDsNeverDropOrDuplicateModules() {
+        let groups = ModuleCatalog.settingsGroups(in: ["unknown", "apps:custom", "keyboard", "keyboard"])
+        #expect(groups.flatMap(\.modules).count == ModuleCatalog.allIDs.count)
+        #expect(Set(groups.flatMap(\.modules)) == Set(ModuleCatalog.allIDs))
+        #expect(groups.first { $0.id == "system" }?.modules.first == "keyboard")
+        #expect(groups == ModuleCatalog.settingsGroups(in: ["keyboard"]))
     }
 }

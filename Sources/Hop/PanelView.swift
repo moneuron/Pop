@@ -24,152 +24,58 @@ struct PanelView: View {
 
     @EnvironmentObject private var model: AppModel
     @Environment(\.layoutDirection) private var layoutDirection
-    @AppStorage(SettingsKey.showMenuBarCountdown) private var showCountdown = true
-    @AppStorage(MarkupSettings.formatKey) private var shotFormat = "png"
-    @AppStorage(MarkupSettings.folderKey) private var shotFolder = ""
-    @AppStorage(MarkupSettings.delayKey) private var shotDelay = 0
-    @AppStorage(MarkupSettings.pointerKey) private var shotPointer = false
-    /// One colour for every markup tool, or a colour each. Off: a red pencil
-    /// beside a yellow marker is what a hand reaches for.
-    @AppStorage(MarkupSettings.sharedColourKey) private var shotSharedColour = false
-    @AppStorage(ShotEditorWindows.oneWindowKey) private var shotOneWindow = false
-    @AppStorage(MarkupSettings.startsDrawingKey) private var annotateStartsDrawing = true
-    @AppStorage(MarkupSettings.holdOnKey) private var holdDrawOn = true
-    @AppStorage(MarkupSettings.holdChordKey) private var holdChordStored = ""
-    @AppStorage(SettingsKey.trackerTimeInBar) private var trackerTimeInBar = false
     @AppStorage(SettingsKey.alertMode) private var alertModeRaw = AlertMode.soundAndBanner.rawValue
-    @AppStorage(MediaPauser.settingKey) private var pauseMedia = false
     @AppStorage(SettingsKey.appLanguage) private var languageRaw = "auto"
 
-    @AppStorage(Thresholds.loadYellowKey) private var loadYellow = Thresholds.loadYellowDefault
-    @AppStorage(Thresholds.loadRedKey) private var loadRed = Thresholds.loadRedDefault
-    @AppStorage(Thresholds.gpuYellowKey) private var gpuYellow = Thresholds.gpuYellowDefault
-    @AppStorage(Thresholds.gpuRedKey) private var gpuRed = Thresholds.gpuRedDefault
-    @AppStorage(Thresholds.diskYellowKey) private var diskYellow = Thresholds.diskYellowDefault
-    @AppStorage(Thresholds.diskRedKey) private var diskRed = Thresholds.diskRedDefault
-    @AppStorage(Thresholds.battYellowKey) private var battYellow = Thresholds.battYellowDefault
-    @AppStorage(Thresholds.battRedKey) private var battRed = Thresholds.battRedDefault
-    @AppStorage(Thresholds.swapYellowKey) private var swapYellow = Thresholds.swapYellowDefault
-    @AppStorage(Thresholds.swapRedKey) private var swapRed = Thresholds.swapRedDefault
-
-    @AppStorage(ClipboardController.maxItemsKey) private var clipboardMax = ClipboardController.defaultMaxItems
-    @AppStorage(ClipboardController.maxColorsKey) private var colorMax =
-        ClipboardController.defaultMaxColors
-    @AppStorage(ClipboardController.colorRowsKey) private var colorVisibleRows =
-        ClipboardController.defaultColorRows
-    @AppStorage(ClipboardController.visibleRowsKey) private var clipboardVisibleRows = ClipboardController.defaultVisibleRows
-    @AppStorage(TrackerController.visibleRowsKey) private var trackerVisibleRows = TrackerController.defaultVisibleRows
     @AppStorage(TodosController.visibleRowsKey) private var todosVisibleRows = TodosController.defaultVisibleRows
     @AppStorage(SettingsKey.todoRemindBanner) private var todoRemindBanner = true
     @AppStorage(SettingsKey.todoRemindSound) private var todoRemindSound = true
     @AppStorage(SettingsKey.todoRemindMark) private var todoRemindMark = true
     @AppStorage(SettingsKey.todoImportantOnTop) private var todoImportantOnTop = false
     @AppStorage(SettingsKey.todoArchiveCompleted) private var todoArchiveCompleted = true
-    @AppStorage(SettingsKey.trackerImportantOnTop) private var trackerImportantOnTop = true
     @AppStorage(SettingsKey.firstWeekday) private var firstWeekday = FirstWeekday.auto
     @AppStorage(VPNController.visibleRowsKey) private var vpnVisibleRows = VPNController.defaultVisibleRows
-    @AppStorage("timerCompact") private var timerCompact = true
-    @AppStorage("displayStyle") private var displayStyle = "dots" // dots | text | units
-    @AppStorage("digitsSize") private var digitsSize = "large" // large | small
-    @AppStorage("tempUnit") private var tempUnitRaw = "auto"
-    @AppStorage("monitorDetailed") private var monitorDetailed = false
-    @AppStorage(SettingsKey.monitorCoolingVisible) private var monitorCoolingVisible = true
-    @AppStorage("monitorWindowMin") private var monitorWindowMin = 5
     @AppStorage(HotkeyManager.snapHotkeysKey) private var windowsHotkeysOn = true
     @AppStorage(HotkeyManager.masterKey) private var hotkeysMasterOn = true
-    @AppStorage(SettingsKey.menuBarRedAlert) private var menuBarRedAlert = false
-    @AppStorage(SettingsKey.menuBarRedAlertBattery) private var menuBarRedAlertBattery = false
     @AppStorage(SettingsKey.menuBarIconOnly) private var menuBarIconOnly = false
-    @AppStorage(SettingsKey.soundMenuBarMark) private var soundMenuBarMark = true
     @AppStorage(SettingsKey.coloredIndicators) private var coloredIndicators = true
     @AppStorage(SettingsKey.vpnMenuBarMark) private var vpnMenuBarMark = true
-    @AppStorage(SettingsKey.ocrShowsWindow) private var ocrShowsWindow = true
-    @AppStorage(SettingsKey.networkAsk) private var networkAsk = false
     @AppStorage(SettingsKey.vpnHoldOff) private var vpnHoldOff = true
-    @AppStorage(SettingsKey.toolsOneRow) private var toolsOneRow = false
-    @AppStorage(SettingsKey.clipboardToFile) private var clipboardToFile = false
-    @AppStorage(SettingsKey.clipboardToFileAsk) private var clipboardToFileAsk = false
-    @AppStorage(SettingsKey.clipboardToFileFormat) private var clipboardToFileFormat = "txt"
     @AppStorage(SettingsKey.showWindowsInDock) private var showWindowsInDock = true
     @AppStorage(Theme.themeKey) private var themeRaw = "auto"
     @AppStorage(AppIcon.styleKey) private var appIconStyle = "auto"
-    // Default ON — registered as a UserDefaults default in applicationDidFinishLaunching,
-    // which wins over this literal; kept in sync here so the two don't read as contradictory.
     @AppStorage(KeepAwakeController.keepDisplayKey) private var awakeKeepDisplay = true
 
     @State private var screen: Screen
-    // nil → the overlay back button falls through to the restored space
-    @State private var scrubBaseDuration: TimeInterval?
-    @State private var scrubUnit: TimeInterval?
     @State private var launchAtLogin = false
-    // "--news" opens the what's-new section directly in a `--window-about`
-    // snapshot, so the release-notes design can be reviewed as a picture.
     @State private var settingsSection = Snapshot.settingsSectionForRender
-    // The settings window's own search: the query filters the sidebar's pages.
-    // "--settings-query <text>" fills it in a snapshot, so the filtered sidebar
-    // can be reviewed as a picture.
     @State private var settingsQuery = Snapshot.settingsQueryForRender
-    @State private var editUnit: TimeInterval? // digit group being edited (3600/60/1)
-    @State private var pointerOnDigits = false
-    @State private var digitFocusRelease: DispatchWorkItem?
-    // A tracker inline field (project/task name or "today" time) is focused.
-    // Feeds `panelKeyboardCaptured` alongside `editUnit` so `handleKey` lets
-    // Return/Space/digits reach the field instead of driving the timer.
-    @State private var trackerEditing = false
-    @State private var trackerDragging = false
-    // A to-do inline field is focused — same keyboard-capture concern as the
-    // tracker's fields (digits must not leak to the timer sharing this space).
     @State private var todosEditing = false
-    // The clipboard search field is focused — same keyboard-capture concern:
-    // its ⌘V must paste into the search, not the converter sharing this space.
-    @State private var clipboardSearching = false
     @State private var languageMenuTarget: MenuPickTarget?
-    // one hand-rolled drag moves a module chip between/within columns; a header
-    // drag reorders whole tab columns. Column and chip frames are measured in
-    // the "modTable" coordinate space so a drop resolves to a column + index.
-    @State private var dragChip: String?                 // module key being dragged
+    @State private var dragChip: String?
     @State private var dragChipTranslation: CGSize = .zero
-    @State private var dropColumn: String?               // highlighted target: a tab uuid
+    @State private var dropColumn: String?
     @State private var columnFrames: [String: CGRect] = [:]
     @State private var chipFrames: [String: CGRect] = [:]
-    // Chip-area frame per space column (in table space), so the insertion
-    // indicator has a spot to sit in an empty column with no chips to anchor to.
     @State private var chipAreaFrames: [String: CGRect] = [:]
-    // Live pointer position (table space) during a chip or header drag — drives
-    // the insertion indicators, which re-run the same resolver the commit uses.
     @State private var dragLocation: CGPoint?
-    @State private var dragHeaderTab: UUID?              // tab column being header-dragged
+    @State private var dragHeaderTab: UUID?
     @State private var dragHeaderTranslation: CGFloat = 0
-    @State private var confirmDeleteTab: UUID?          // inline delete confirmation target
-    @State private var confirmDeleteShelf: UUID?        // same, for a grid of apps
-    @State private var confirmModuleOff: String?        // a busy module about to be switched off
-    @State private var hoveredChip: String?             // chip under the pointer (shows its ✕)
-    // non-nil while the icon picker grid is open for that tab column
+    @State private var confirmDeleteTab: UUID?
+    @State private var confirmModuleOff: String?
+    @State private var hoveredChip: String?
     @State private var iconPickerTabID: UUID?
-    // which tab column header is hovered: its delete xmark shows only then
-    @AppStorage("cycleTemplates") private var cycleTemplatesRaw = "25/5x4,52/17x3,90/15x2"
-    @AppStorage("showPresetsRow") private var showPresetsRow = true
-    @AppStorage("showCyclesRow") private var showCyclesRow = true
-    @AppStorage(FileConverter.formatKey) private var convFormat = "jpeg"
-    @AppStorage(FileConverter.scaleKey) private var convScale = 1.0
-    @AppStorage(FileConverter.qualityKey) private var convQuality = 55
-    @AppStorage(FileConverter.destKey) private var convDest = "downloads"
-    @AppStorage(FileConverter.destPathKey) private var convDestPath = ""
-    @AppStorage(FileConverter.autoClearKey) private var convAutoClear = true
     @AppStorage(TorrentController.downloadDirKey) private var torrentDownloadDir = ""
     @AppStorage(TorrentController.stopAtRatio1Key) private var torrentStopAtRatio1 = false
     @AppStorage(TorrentController.rateDownKey) private var torrentRateDown = 0
     @AppStorage(TorrentController.rateUpKey) private var torrentRateUp = 0
     @AppStorage(TorrentController.rateUnitKey) private var torrentRateUnitRaw = RateUnit.kb.rawValue
     @AppStorage(TorrentController.showWhenEmptyKey) private var torrentShowWhenEmpty = true
-    /// "What's new" banner: dismissed once the user saves their choice.
     @AppStorage("featureSeen.torrent") private var torrentFeatureSeen = false
     @AppStorage("featureSeen.tools150") private var toolsFeatureSeen = false
     @AppStorage("featureSeen.modules160") private var modulesFeatureSeen = false
     @AppStorage("featureSeen.prompter260") private var prompterFeatureSeen = false
-    /// The one permission three modules share.
     @ObservedObject private var permissions = AccessibilityWatch.shared
-    /// Release card: read so SwiftUI re-renders the moment it is dismissed.
     @AppStorage("newsSeen.1.9") private var news19Seen = false
     @AppStorage("newsSeen.1.9.1") private var news191Seen = false
     @AppStorage("newsSeen.1.10") private var news110Seen = false
@@ -177,77 +83,26 @@ struct PanelView: View {
     @AppStorage("newsSeen.2.4.5") private var news245Seen = false
     @AppStorage("newsSeen.2.5") private var news25Seen = false
     @AppStorage("newsSeen.2.6") private var news26Seen = false
-    /// Read so the donation banner leaves the moment it is dismissed.
     @AppStorage(DonationBanner.doneKey) private var donateDone = false
-    /// Whether THIS opening has already been counted against the card's two.
     @State private var releaseCardCounted = false
-    // Two-step "what's new" card: step 1 = opt-in (enable/hide), step 2 = the
-    // follow-up toggles while the engine fetches in the background.
     @State private var bannerEnabled = false
-    @State private var bannerMakeDefault = false   // step-2 toggle: make Hop default handler
-    /// What the user ticked in a checklist card, per module key. Everything
-    /// starts off: a new module appears only when it is asked for.
+    @State private var bannerMakeDefault = false
     @State private var bannerChoices: [String: Bool] = [:]
-    // The tracker run the user has dismissed the 8-hour overrun banner for,
-    // stored as `Date.timeIntervalSinceReferenceDate` (0 = none acknowledged).
-    // Tied to the open interval's START, so a new run is a fresh episode.
-    @AppStorage("trackerOverrunAckStart") private var trackerOverrunAckStart = 0.0
-    // torrent and speedtest are appended by `allModules` rather than listed
-    // here; torrent stays last because it ships off.
     @AppStorage("moduleOrder") private var moduleOrderRaw = PanelView.defaultModuleOrder
     @AppStorage(SettingsKey.panelTabs) private var panelTabsRaw = ""
-    // Last space the user viewed; restored on the next open (mirrors initialTab).
     @AppStorage("activeSpaceID") private var activeSpaceRaw = ""
-    @AppStorage("windowsLayout") private var windowsLayout = "row" // grid | row
+    @AppStorage("windowsLayout") private var windowsLayout = "row"
+    @AppStorage("tempUnit") private var tempUnitRaw = "auto"
 
-    @AppStorage("monitorColorful") private var monitorColorful = false
-    @State private var dropTargeted = false
-    /// Pause ring flash: click on the locked button while a countdown is running.
-    @State private var stopHintPulse = false
-    @State private var resetHintPulse = false
-    // actual width of the time display: scrub and digit-group click zones
-    // derive from it, not from the dot font — scrubbing is uniform across styles
-    @State private var displayMeasuredWidth: CGFloat = 0
-    // Fixed chrome (banner + header) height and the scrollable content's natural
-    // height, measured separately so the header can live OUTSIDE the scroll
-    // while the panel still clamps its total height to the screen. Their
-    // sum is the full natural panel height; only the content feeds the flexing
-    // scroll frame — the chrome never moves.
     @State private var chromeHeight: CGFloat = 0
     @State private var contentHeight: CGFloat = 0
     @State private var spaceHeightCache = PanelSpaceHeightCache()
     @State private var awaitingUncachedSpaceHeight: UUID?
-    @State private var newCycleWork = 25
-    @State private var newCycleRest = 5
-    @State private var newCycleRounds = 4
-    @State private var lastDisplayTap = Date.distantPast
-    @State private var chosenPreset: Int?
     @State private var recordingHotkey: ModuleAction?
     @State private var hotkeyMonitor: Any?
-    @State private var holdInk = MarkupSettings.holdInk()
-    @State private var showingHoldColour = false
-    @State private var showingHoldWidth = false
-    @State private var recordingHoldChord = false
-    @State private var holdChordRefused = false
-    @State private var holdRecorder = HoldRecorder()
-    @State private var holdChordMonitor: Any?
     @ObservedObject private var hotkeys = HotkeyManager.shared
     @AppStorage(Sounds.enabledKey) private var appSoundsOn = true
-
-
-    // defaults: breaks/pomodoro/academic hour/hour/ultradian cycle
-    static let defaultPresets = "5,10,15,25,45,60,90"
-    @AppStorage("timerPresets") private var presetsRaw = PanelView.defaultPresets
     @AppStorage(UpdateChecker.autoUpdateKey) private var autoUpdateOn = true
-    @State private var newPresetMinutes = 20
-
-    private var presets: [Int] {
-        let parsed = presetsRaw.split(separator: ",").compactMap { Int($0) }
-            .filter { (1...999).contains($0) }
-        return parsed.isEmpty
-            ? Self.defaultPresets.split(separator: ",").compactMap { Int($0) }
-            : Array(Set(parsed)).sorted()
-    }
 
     /// true — standalone settings window (no panel header, wider).
     var standaloneSettings = false
@@ -275,16 +130,6 @@ struct PanelView: View {
         self.previewModules = previewModules
         self.layoutTableOnly = layoutTableOnly
         self.summaryTable = summaryTable
-    }
-
-    private var cycleTemplates: [(work: Int, rest: Int, rounds: Int)] {
-        cycleTemplatesRaw.split(separator: ",").compactMap { chunk in
-            let parts = chunk.split(whereSeparator: { $0 == "/" || $0 == "x" })
-            guard parts.count == 3,
-                  let w = Int(parts[0]), let r = Int(parts[1]), let n = Int(parts[2])
-            else { return nil }
-            return (w, r, n)
-        }
     }
 
     private var lang: AppLanguage { L10n.resolve(languageRaw) }
@@ -375,30 +220,12 @@ struct PanelView: View {
         }
         .frame(width: panelWidth)
         .background(Theme.panelBackground)
-        .onAppear { dropOrphanedShelfKeys() }
         .simultaneousGesture(TapGesture().onEnded {
-            // a click outside the display clears the digit-group selection (yellow highlight = focus)
-            let tappedAt = Date()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-                if lastDisplayTap < tappedAt {
-                    editUnit = nil
-                }
-                // every resolved click may change who owns the keyboard:
-                // the controller hands focus back to the app underneath
-                // unless the panel is actually typing (digits/search)
                 model.panelFocusChanged?()
             }
         })
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress { press in
-            handleKey(press)
-        }
-        .onChange(of: editUnit) { _, _ in syncKeyboardCapture() }
-        .onChange(of: trackerEditing) { _, _ in syncKeyboardCapture() }
-        .onChange(of: trackerDragging) { _, _ in syncKeyboardCapture() }
         .onChange(of: todosEditing) { _, _ in syncKeyboardCapture() }
-        .onChange(of: clipboardSearching) { _, _ in syncKeyboardCapture() }
         .onChange(of: panelTabsRaw) { _, _ in panelConfigurationChanged() }
         .onDisappear {
             model.panelKeyboardCaptured = false
@@ -460,28 +287,15 @@ struct PanelView: View {
     /// then; it retires itself once every module in it is in the panel
     /// (`retireSatisfiedAnnouncements`).
     /// SPEC: docs/spec.md - "What's-new card (module checklist)".
-    private static let featureAnnouncements: [FeatureAnnouncement] = [
-        .init(id: "prompter260", moduleKeys: ["prompter"], title: .featurePrompterTitle,
-              body: .featurePrompterBody, art: .prompter),
-    ]
+    private static let featureAnnouncements: [FeatureAnnouncement] = []
 
-    /// An offer whose modules are all in the panel already has nothing to say.
-    /// Marked seen at launch rather than merely hidden, so switching one of them
-    /// off later does not bring the question back.
     static func retireSatisfiedAnnouncements() {
         let defaults = UserDefaults.standard
         let model = storedTabsModel()
-        var active = Set(model.tabs.flatMap(\.moduleKeys).filter { !storedModuleIsInactive($0) })
-        if model.tabs.flatMap(\.moduleKeys).contains(where: {
-            AppShelves.shelfID(fromModuleKey: $0) != nil && !storedModuleIsInactive($0)
-        }) {
-            active.insert(appsChoice)
-        }
+        let active = Set(model.tabs.flatMap(\.moduleKeys).filter { !storedModuleIsInactive($0) })
         for announcement in featureAnnouncements {
             let key = "featureSeen.\(announcement.id)"
             guard !defaults.bool(forKey: key) else { continue }
-            // A picture card shows a module that is on; once it is off there is
-            // nothing to show, and it must not come back when it is switched on.
             let retired = announcement.art != nil
                 ? !announcement.moduleKeys.allSatisfy { active.contains($0) }
                 : !FeatureOffer.worthShowing(announcement.moduleKeys, active: active)
@@ -782,7 +596,7 @@ struct PanelView: View {
                 .clipShape(shape))
             .overlay(alignment: .topTrailing) {
                 HoverIconButton(symbol: "xmark", action: { donateDone = true }, size: 10,
-                                help: PrompterCopy.text(.close, lang))
+                                help: t(.quitCancel))
                     .padding(6)
             }
         }
@@ -917,11 +731,7 @@ struct PanelView: View {
     /// `apps` stands for "a grid of apps", and one grid is enough to make the
     /// offer pointless.
     private var activeOfferKeys: Set<String> {
-        var active = Set(tabsModel.tabs.flatMap(\.moduleKeys).filter { moduleIsActive($0) })
-        if model.appShelves.shelves.moduleKeys.contains(where: { moduleIsActive($0) }) {
-            active.insert(Self.appsChoice)
-        }
-        return active
+        Set(tabsModel.tabs.flatMap(\.moduleKeys).filter { moduleIsActive($0) })
     }
 
     /// Two-step announcement, because the module ships off and needs a real
@@ -966,57 +776,8 @@ struct PanelView: View {
         }
     }
 
-    /// SPEC: docs/spec.md — "The feature card".
     private func pictureBanner(_ ann: FeatureAnnouncement) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10)
-        return VStack(alignment: .leading, spacing: 0) {
-            Group {
-                switch ann.art {
-                case .prompter: PrompterArt()
-                case nil: EmptyView()
-                }
-            }
-            // The live panel measures its chrome without a height proposal, which
-            // collapses a GeometryReader; the snapshot renderer never does.
-            .frame(height: (panelWidth - 2 * 14 - 2 * 12) / PrompterArt.aspect)
-            .clipShape(RoundedRectangle(cornerRadius: 7))
-            Text(t(ann.title))
-                .font(Theme.font(.title, weight: .semibold))
-                .foregroundStyle(Theme.textPrimary)
-                .padding(.top, 12)
-            Text(t(ann.body))
-                .font(Theme.font(.callout))
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
-            HStack(spacing: 14) {
-                Spacer(minLength: 0)
-                quietCardButton(t(.newsDisableNetwork)) {
-                    ann.moduleKeys.forEach { requestModuleOff($0) }
-                    markSeen(ann)
-                }
-                greyCardButton(t(.featureTry)) {
-                    markSeen(ann)
-                    model.closePanel?()
-                    switch ann.art {
-                    case .prompter: model.prompter.expand()
-                    case nil: break
-                    }
-                }
-                filledGreenCardButton(t(.newsGotIt)) { markSeen(ann) }
-            }
-            .padding(.top, 12)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            ZStack {
-                Theme.rowBg
-                LinearGradient(colors: [Theme.accentGreen.opacity(Theme.isDark ? 0.16 : 0.12), .clear],
-                               startPoint: .topLeading, endPoint: .center)
-            }
-            .clipShape(shape))
-        .overlay(shape.stroke(Theme.accentGreen.opacity(0.35), lineWidth: 1))
+        EmptyView()
     }
 
     private func filledGreenCardButton(_ title: String, _ action: @escaping () -> Void) -> some View {
@@ -1147,27 +908,10 @@ struct PanelView: View {
         let destination = tabsModel.tabs[0].id
         for key in ann.moduleKeys {
             guard bannerChoices[key] == true else {
-                // Nothing to hide for an apps grid that was never made.
-                if key != Self.appsChoice { deactivateModule(key) }
+                deactivateModule(key)
                 continue
             }
-            if key == Self.appsChoice {
-                // A brand-new shelf key is unknown to the tabs model, and
-                // placing an unknown module is a no-op — introduce it first.
-                let shelfKey = model.appShelves.addShelf()
-                mutateTabs { $0.ensure(modules: [shelfKey]) }
-                placeModule(shelfKey, onTab: destination)
-            } else {
-                placeModule(key, onTab: destination)
-            }
-        }
-        askForTheScreenIfNeeded(ann.moduleKeys.filter { bannerChoices[$0] == true })
-        // Only ever CLAIM, and only what macOS does not open itself: an
-        // untouched switch must not disturb an opener the user chose earlier.
-        if bannerChoices[Self.archiveHandlerChoice] == true {
-            Task {
-                await ArchiveController.claimDefaultHandler()
-            }
+            placeModule(key, onTab: destination)
         }
         markSeen(ann)
     }
@@ -1351,70 +1095,9 @@ struct PanelView: View {
         }
     }
 
-    // MARK: - 8-hour overrun banner (top of the panel, above the tabs)
-
-    /// A dismissable notice, on the same surface as the "what's new" banner, that
-    /// the active tracker task has been running for over 8 hours. Recomputed off
-    /// `tracker.heartbeat` (no timer of its own), it appears once the open
-    /// interval crosses 8h and the user hasn't acknowledged THIS run; dismissing
-    /// records the run's start so it stays gone until a new run overruns.
-    /// `TrackerOverrun` holds the pure episode logic; the in-module long-run row
-    /// is unchanged and independent.
-    private var showsTrackerOverrun: Bool {
-        TrackerOverrun.isBannerVisible(
-            activeStart: model.tracker.engine.activeIntervalStart, now: model.tracker.heartbeat,
-            acknowledged: trackerOverrunAckStart == 0
-                ? nil : Date(timeIntervalSinceReferenceDate: trackerOverrunAckStart))
-    }
-
-    @ViewBuilder private var overrunBanner: some View {
-        if showsTrackerOverrun {
-            HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.accentYellow)
-                Text(t(.trackerOverrunBanner))
-                    .font(Theme.font(.callout))
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Button {
-                    // Acknowledge THIS run only — the banner returns for the next
-                    // run that overruns (a different open-interval start).
-                    if let start = model.tracker.engine.activeIntervalStart {
-                        trackerOverrunAckStart = start.timeIntervalSinceReferenceDate
-                    }
-                } label: {
-                    Text(t(.trackerOverrunDismiss))
-                        .font(Theme.font(.caption, weight: .bold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(Theme.chipBg, in: RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(t(.trackerOverrunDismiss))
-                .hoverDim()
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.rowBg, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10)
-                .stroke(Theme.accentYellow.opacity(0.35), lineWidth: 1))
-        }
-    }
-
-    /// Fixed chrome pinned to the top of the panel: the optional module
-    /// announcement, the release card and the 8-hour overrun banner, then the
-    /// header (space switcher + service trio, or
-    /// the overlay back-chevron). A SIBLING of the scroll region, never inside it,
-    /// so it cannot move when the scrolled content's height changes on a space
-    /// switch. The bottom padding reproduces the 16pt gap the old single VStack
-    /// kept between the header and the first module (it was the VStack spacing).
     private var hasPanelChrome: Bool {
         tabsModel.tabs.count > 1 || permissions.showsBanner || pendingAnnouncement != nil
-            || pendingRelease != nil || showsTrackerOverrun || donateBannerDue
+            || pendingRelease != nil || donateBannerDue
     }
 
     private var chrome: some View {
@@ -1423,7 +1106,6 @@ struct PanelView: View {
             featureBanner
             newsBanner
             donateBanner
-            overrunBanner
             header
         }
         // A stale verdict needs measuring rather than reading: macOS reports
@@ -1492,14 +1174,7 @@ struct PanelView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 28)
                 } else {
-                    // a stack of the space's modules in order. Inner spacing equals
-                    // the outer one (16): the divider sits exactly midway between
-                    // modules, with equal space above and below
-                    // With the setting on, the three window modules are drawn as
-                    // ONE row where the first of them sits, and the other two drop
-                    // out of the list — see `collapsedModules`.
-                    let rendered = collapsedModules(modules)
-                    ForEach(Array(rendered.enumerated()), id: \.element) { index, key in
+                    ForEach(Array(modules.enumerated()), id: \.element) { index, key in
                         if index == 0 {
                             moduleBlock(key, in: id)
                         } else {
@@ -1575,173 +1250,9 @@ struct PanelView: View {
     /// the controller keeps focus in the panel; once all drop, hand the
     /// keyboard back to the app underneath.
     private func syncKeyboardCapture() {
-        let captured = editUnit != nil || trackerEditing || trackerDragging || todosEditing || clipboardSearching
+        let captured = todosEditing
         model.panelKeyboardCaptured = captured
         if !captured { model.panelFocusChanged?() }
-    }
-
-    /// Keyboard time entry into the selected digit group: digits slide in from the
-    /// right (0 → 2 gives :02). The group is picked by clicking/hovering the display.
-    private func handleKey(_ press: KeyPress) -> KeyPress.Result {
-        // A focused tracker/to-do field or the clipboard search field owns the
-        // keyboard: Return commits the field's own text (and ⌘V pastes into it),
-        // it must NOT drive the timer or the converter. Bailing here lets the key
-        // fall through to the TextField's own paste / onSubmit.
-        guard !trackerEditing, !todosEditing, !clipboardSearching else { return .ignored }
-
-        // Cmd+V / Cmd+Shift+V feed the clipboard into the converter, exactly
-        // like a drop onto its row. Gated to the converter being on the ACTIVE
-        // space with no timer-digit entry open (tracker/todos/search field
-        // editing already returned above) — so this never steals paste from a
-        // field or the clipboard module. When the converter isn't here the keys
-        // pass through unchanged. An empty/text-only clipboard is a silent no-op,
-        // but the key is still swallowed: the converter is the paste target here,
-        // so there is nothing else for Cmd+V to do inside the panel.
-        //
-        // Match the PHYSICAL V key (keyCode 9) via the keyDown NSEvent being
-        // dispatched, NOT the produced character: on a non-Latin layout ⌘V maps
-        // to a different character (Cyrillic on a Russian layout), and
-        // `KeyPress.key.character == "v"` silently dropped the paste. Fall back
-        // to the character only if the event bridge is somehow unavailable, so
-        // ANSI layouts never regress.
-        let isPasteChord: Bool
-        if let ev = NSApp.currentEvent, ev.type == .keyDown {
-            isPasteChord = KeyChord.isPasteChord(
-                keyCode: ev.keyCode, modifierFlags: ev.modifierFlags.rawValue)
-        } else {
-            isPasteChord = press.modifiers.contains(.command)
-                && press.key.character.lowercased() == "v"
-        }
-        if isPasteChord {
-            guard let id = currentSpaceID,
-                  visibleModules(in: id).contains("convert"),
-                  editUnit == nil
-            else { return .ignored }
-            if model.converter.addFromPasteboard() {
-                model.openConverterWindow?()
-            }
-            return .handled
-        }
-
-        guard let id = currentSpaceID,
-              visibleModules(in: id).contains("timer"),
-              !model.engine.isStopwatch,
-              model.engine.state == .idle || model.engine.state == .finished
-        else { return .ignored }
-
-        if let ch = press.characters.first, ch.isNumber, let d = ch.wholeNumberValue {
-            if editUnit == nil { editUnit = 60 } // no selection — edit minutes
-            mutateSelectedUnit { ($0 * 10 + d) % 100 }
-            if !pointerOnDigits { releaseDigitFocusSoon() }
-            return .handled
-        }
-        switch press.key {
-        case .delete:
-            mutateSelectedUnit { $0 / 10 }
-            if !pointerOnDigits { releaseDigitFocusSoon() }
-            return .handled
-        case .escape:
-            editUnit = nil
-            return .handled
-        case .return:
-            // Return ends digit entry (like Esc) and must NOT start the timer,
-            // which starts/stops ONLY via its play button.
-            // Without this, Return would fall through to `.ignored` while
-            // `editUnit` keeps the keyboard captured, so the capture would never
-            // release. Matches "capture ends on Esc/Enter" in the spec.
-            if editUnit != nil {
-                editUnit = nil
-                return .handled
-            }
-            return .ignored
-        default:
-            // Return/Space do not toggle the timer: it starts and stops ONLY
-            // via its on-screen play button.
-            return .ignored
-        }
-    }
-
-    private func mutateSelectedUnit(_ transform: (Int) -> Int) {
-        let unit = editUnit ?? 60
-        let total = Int(model.engine.duration)
-        var h = total / 3600
-        var m = (total % 3600) / 60
-        var s = total % 60
-        switch unit {
-        case 3600: h = transform(h)
-        case 60: m = transform(m)
-        default: s = transform(s)
-        }
-        chosenPreset = nil
-        Sounds.scrubTick()
-        model.engine.setDuration(TimeInterval(h * 3600 + m * 60 + s))
-    }
-
-    /// Digit sizes: a single "large/small" setting for all formats
-    /// and both layouts (full and compact module row); small is roughly
-    /// half of large, so the difference is immediately visible.
-    private var digitsLarge: Bool { digitsSize != "small" }
-    // large dots sit at the panel's width ceiling: 39 columns × 8.6 ≈ 335 of
-    // the ~340 available, so there is no room to grow
-    private var dotCellFull: CGFloat { digitsLarge ? 8.6 : 5.6 }
-    private var textSizeFull: CGFloat { digitsLarge ? 62 : 33 }
-    private var unitsSizeFull: CGFloat { digitsLarge ? 52 : 29 }
-    // compact row must fit the widest control set + HH:MM:SS at "large":
-    // [start 34 · reset 26 · spacer 6 · display · stopwatch 24] + 4×8 gaps
-    // = 122pt of chrome inside the 340pt content width, leaving ~218pt for the
-    // display. Dots "00:00:00" = 39 columns, so 39 × 5.3 ≈ 207 → ~329 total,
-    // ~11pt of margin. 6.0 overflowed (39 × 6.0 = 234 → 356, off the edge).
-    // text/units carry `minimumScaleFactor` so they never hard-overflow; they
-    // shrink in step only to stay visually balanced with the smaller dots.
-    private var dotCellCompact: CGFloat { digitsLarge ? 5.3 : 2.9 }
-    private var textSizeCompact: CGFloat { digitsLarge ? 29 : 15.5 }
-    private var unitsSizeCompact: CGFloat { digitsLarge ? 25.5 : 13.7 }
-
-    /// Yellow highlight of the digit group being edited on the display.
-    private var editHighlight: Range<Int>? {
-        guard digitsEditable, let unit = editUnit else { return nil }
-        return TimerDigits.range(for: unit)
-    }
-
-    private var digitsEditable: Bool {
-        displayStyle == "dots" && !model.engine.isStopwatch
-            && (model.engine.state == .idle || model.engine.state == .finished)
-    }
-
-    private func selectUnit(atX x: CGFloat, cell: CGFloat) {
-        editUnit = unitForScrub(fraction: fraction(atX: x, cell: cell))
-    }
-
-    /// The selection lives one second past the pointer leaving the digits, and
-    /// every typed digit starts that second over: a number half entered from the
-    /// keyboard must not lose its group mid-word.
-    private static let digitFocusGrace: TimeInterval = 1
-
-    private func digitPointer(_ inside: Bool) {
-        pointerOnDigits = inside
-        digitFocusRelease?.cancel()
-        digitFocusRelease = nil
-        guard !inside else { return }
-        releaseDigitFocusSoon()
-    }
-
-    private func releaseDigitFocusSoon() {
-        guard !Snapshot.active, editUnit != nil else { return }
-        digitFocusRelease?.cancel()
-        let release = DispatchWorkItem { editUnit = nil }
-        digitFocusRelease = release
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.digitFocusGrace, execute: release)
-    }
-
-    private func fraction(atX x: CGFloat, cell: CGFloat) -> CGFloat {
-        let fallback = CGFloat(DotFont.columns(for: "00:00:00")) * cell
-        let width = displayMeasuredWidth > 0 ? displayMeasuredWidth : fallback
-        return x / max(width, 1)
-    }
-
-    private func unitForScrub(fraction: CGFloat) -> TimeInterval {
-        TimerDigits.unit(atFraction: Double(fraction),
-                         hoursHidden: displayStyle == "units" && model.engine.remaining < 3600)
     }
 
     /// Measured-geometry updates run async and with hysteresis, to never mutate
@@ -1798,25 +1309,12 @@ struct PanelView: View {
         }
     }
 
-    private func updateDisplayWidth(_ width: CGFloat) {
-        guard abs(width - displayMeasuredWidth) > 1 else { return }
-        DispatchQueue.main.async { displayMeasuredWidth = width }
-    }
-
     private func reportAboutHeight(_ height: CGFloat) {
         DispatchQueue.main.async {
             NotificationCenter.default.post(
                 name: .init("hopAboutContentHeight"), object: nil,
                 userInfo: ["height": height]
             )
-        }
-    }
-
-    private var displayWidthReader: some View {
-        GeometryReader { geo in
-            Color.clear
-                .onAppear { updateDisplayWidth(geo.size.width) }
-                .onChange(of: geo.size.width) { _, w in updateDisplayWidth(w) }
         }
     }
 
@@ -1946,7 +1444,6 @@ struct PanelView: View {
     private func switchToSpace(_ id: UUID) {
         PanelFrameLog.write("switch", "from=\(scrollResetKey) to=\(id.uuidString) contentHeight=\(contentHeight)")
         guard screen != .space(id) else { return }
-        editUnit = nil
         let cachedHeight = spaceHeightCache.height(for: id)
         let currentHeight = min(chromeHeight + contentHeight, maxPanelHeight)
         let preferredHeight: CGFloat
@@ -2134,35 +1631,11 @@ struct PanelView: View {
 
     private func moduleChip(_ key: String) -> some View {
         let dragging = dragChip == key
-        let shelf = AppShelves.shelfID(fromModuleKey: key)
         let hidden = tabsModel.isHidden(key)
         return HStack(spacing: 4) {
             chipTitle(moduleTitle(key))
                 .foregroundStyle(hidden ? Theme.textTertiary : Theme.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            // Grids of apps are the only modules that can cease to exist — every
-            // other one can be hidden but never deleted — so they are the only
-            // chips carrying a ✕. It sits LEFT of the eye and its slot is
-            // reserved whether or not the chip is hovered: the eye then keeps
-            // the same trailing position on every chip, deletable or not, and
-            // the chip never resizes under the pointer.
-            if let shelf, !layoutTableOnly {
-                ZStack {
-                    if hoveredChip == key, dragChip == nil {
-                        Button { confirmDeleteShelf = shelf } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(Theme.textSecondary)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .hoverDim()
-                        .help(t(.appsRemoveShelf))
-                    }
-                }
-                .frame(width: 12, height: 13)
-            }
-            // SPEC: docs/spec.md — the power button on a chip; "Onboarding", the layout screen has none.
             if !layoutTableOnly {
                 Button {
                     if hidden { setModuleHidden(key, false) } else { requestModuleOff(key) }
@@ -2467,48 +1940,6 @@ struct PanelView: View {
     }
 
     /// Delete confirmation for a grid of apps, the same scrim + card the tab
-    /// delete uses. Deleting a grid is not the same as hiding it: the module
-    /// stops existing, so it says out loud that the apps themselves are fine.
-    private func deleteShelfConfirmOverlay(_ id: UUID) -> some View {
-        ZStack {
-            Theme.background.opacity(0.88)
-                .contentShape(Rectangle())
-                .onTapGesture { confirmDeleteShelf = nil }
-            VStack(spacing: 12) {
-                Text(t(.appsDeleteConfirm))
-                    .font(Theme.font(.callout))
-                    .foregroundStyle(Theme.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 18) {
-                    Button { confirmDeleteShelf = nil } label: {
-                        HoverLabel(text: t(.quitCancel), size: 11, color: Theme.textTertiary)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(t(.quitCancel))
-                    .keyboardShortcut(.cancelAction)
-                    Button {
-                        removeShelf(id)
-                        confirmDeleteShelf = nil
-                    } label: {
-                        HoverLabel(text: t(.trackerDelete), size: 11, color: Theme.accentRed)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(t(.trackerDelete))
-                }
-            }
-            .padding(18)
-            .frame(maxWidth: 260)
-            .background(Theme.panelBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.controlStroke, lineWidth: 1))
-            .shadow(color: .black.opacity(0.3), radius: 14, y: 4)
-        }
-    }
-
     /// Icon-picker content for the header popover: a scrollable grid of the
     /// catalog, each thematic group set off by extra vertical spacing (no
     /// labels — that would cost a translation per group in every language).
@@ -2559,528 +1990,15 @@ struct PanelView: View {
         .hoverHighlight(6)
     }
 
-    // MARK: - Presets
-
-    private var presetsRow: some View {
-        HStack {
-            if timerCompact {
-                // compact: presets only (time is set by dragging the display)
-                HStack(spacing: 12) {
-                    ForEach(presets, id: \.self) { minutes in
-                        presetButton(minutes)
-                    }
-                }
-                if let stash = model.engine.stash {
-                    restoreButton(stash)
-                }
-                Spacer()
-            } else {
-                adjustButton(label: "−5 \(t(.minUnit))", delta: -TimerEngine.step)
-                Spacer()
-                HStack(spacing: 12) {
-                    ForEach(presets, id: \.self) { minutes in
-                        presetButton(minutes)
-                    }
-                }
-                Spacer()
-                adjustButton(label: "+5 \(t(.minUnit))", delta: TimerEngine.step)
-            }
-        }
-    }
-
-    /// SPEC: docs/spec.md — "Timer", the hint points at the button that frees the timer.
-    private func nudgeStopFirst() {
-        let onReset = model.engine.state == .paused
-        func set(_ on: Bool) {
-            withAnimation(.easeInOut(duration: 0.18)) {
-                if onReset { resetHintPulse = on } else { stopHintPulse = on }
-            }
-        }
-        set(true)
-        for (delay, on) in [(0.18, false), (0.40, true), (0.58, false)] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { set(on) }
-        }
-    }
-
-    /// Timer ↔ stopwatch: in stopwatch mode time counts up from zero.
-    private var stopwatchToggle: some View {
-        let active = model.engine.isStopwatch
-        return Button {
-            // while running — a "press pause" hint; switching from pause is
-            // allowed: the timer is already stopped, the mode change is deliberate
-            if model.engine.state == .running {
-                nudgeStopFirst()
-            } else {
-                model.engine.setStopwatch(!active)
-            }
-        } label: {
-            Image(systemName: "stopwatch")
-                .font(.system(size: 12))
-                .foregroundStyle(active ? Theme.editing : Theme.textTertiary)
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverHighlight()
-        .help(t(.stopwatchLabel))
-    }
-
-    // MARK: - Work-rest cycles
-
-    private var cyclesRow: some View {
-        HStack(spacing: 8) {
-            // templates on the left: "work/rest ×rounds"
-            HStack(spacing: 12) {
-                ForEach(Array(cycleTemplates.enumerated()), id: \.offset) { _, template in
-                    Button {
-                        // same as presets: hint while a countdown is active
-                        if model.engine.state == .running || model.engine.state == .paused {
-                            nudgeStopFirst()
-                            return
-                        }
-                        chosenPreset = nil
-                        model.engine.prepareCycle(
-                            work: TimeInterval(template.work * 60),
-                            rest: TimeInterval(template.rest * 60),
-                            rounds: template.rounds
-                        )
-                    } label: {
-                        HoverLabel(text: "\(template.work)/\(template.rest) ×\(template.rounds)")
-                            .lineLimit(1)
-                            .fixedSize()
-                            .padding(.vertical, 3)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    // "25/5 ×4" is a shorthand nobody is born knowing
-                    .help(t(.tipCycleTemplate)
-                        .replacingOccurrences(of: "{w}", with: "\(template.work)")
-                        .replacingOccurrences(of: "{r}", with: "\(template.rest)")
-                        .replacingOccurrences(of: "{n}", with: "\(template.rounds)"))
-                }
-            }
-            Spacer(minLength: 4)
-            // cycle status on the right; color = state:
-            // yellow — armed, green — work, cyan — rest, orange — paused
-            if let cycle = model.engine.cycle {
-                let color: Color = switch model.engine.state {
-                case .idle, .finished: Theme.editing
-                case .paused: Theme.accentOrange
-                case .running: cycle.isWork ? Theme.accentGreen : Theme.accentCyan
-                }
-                Text("\(t(cycle.isWork ? .workLabel : .restLabel)) \(cycle.round)/\(cycle.rounds)")
-                    .font(Theme.font(.caption, weight: .bold))
-                    .foregroundStyle(color)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-        }
-    }
-
-    // MARK: - Compact timer (default)
-
-    private var compactTimer: some View {
-        let engine = model.engine
-        let state = model.engine.state
-        let finished = state == .finished
-        let running = state == .running
-        let isStart = state == .idle || finished
-        return HStack(spacing: 8) {
-            // start button on the left, before the display
-            Button {
-                model.engine.toggle()
-            } label: {
-                // the transport tracks the DIGIT SIZE setting, not the layout:
-                // big digits deserve the big button, small ones the small
-                let size: CGFloat = digitsLarge ? 34 : 27
-                let glyph = isStart ? Theme.playFg : Theme.textPrimary
-                Group {
-                    if running {
-                        Image(systemName: "pause.fill")
-                            .font(.system(size: digitsLarge ? 12 : 10, weight: .semibold))
-                            .foregroundStyle(glyph)
-                    } else {
-                        // the house rounded play triangle, not SF's sharp play.fill
-                        PlayGlyph(color: glyph, box: size * 0.315)
-                    }
-                }
-                    .frame(width: size, height: size)
-                    .background(isStart ? Theme.playBg : .clear, in: Circle())
-                    .overlay {
-                        if running {
-                            RunningRing()
-                        } else if !isStart {
-                            Circle().stroke(Theme.controlStroke, lineWidth: 1.5)
-                        }
-                    }
-                    .overlay {
-                        Circle()
-                            .stroke(Theme.textPrimary, lineWidth: 2)
-                            .opacity(stopHintPulse ? 0.9 : 0)
-                    }
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .hoverDim()
-            if state != .idle {
-                // reset — right next to start
-                Button {
-                    model.engine.reset()
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: digitsLarge ? 11 : 9, weight: .semibold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(width: digitsLarge ? 26 : 21, height: digitsLarge ? 26 : 21)
-                        .overlay {
-                            Circle()
-                                .stroke(Theme.textPrimary, lineWidth: 1.5)
-                                .opacity(resetHintPulse ? 0.9 : 0)
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .hoverHighlight()
-            }
-            Spacer(minLength: 6)
-            // digits on the right, with breathing room from the buttons
-            TimerReadout(
-                engine: engine,
-                usesElapsed: true,
-                style: displayStyle,
-                cell: dotCellCompact,
-                textSize: textSizeCompact,
-                unitsSize: unitsSizeCompact,
-                highlight: editHighlight,
-                lang: lang
-            )
-            .background(displayWidthReader)
-            .contentShape(Rectangle())
-            .simultaneousGesture(SpatialTapGesture().onEnded { value in
-                if engine.state == .finished {
-                    engine.reset() // "okay, got it" — same as on the large display
-                    return
-                }
-                guard !engine.isStopwatch, displayStyle == "dots" else { return }
-                lastDisplayTap = Date()
-                selectUnit(atX: value.location.x, cell: dotCellCompact)
-            })
-            .simultaneousGesture(scrubGesture(cell: dotCellCompact))
-            .modifier(DigitPointerTracking(changed: digitPointer))
-            // always here, whatever the templates below are doing: a control that
-            // moves when the thing it controls changes is a control you have to
-            // hunt for
-            stopwatchToggle
-        }
-        .padding(.vertical, 2)
-    }
-
-    private func adjustButton(label: String, delta: TimeInterval) -> some View {
-        let explains = delta > 0 ? L10nKey.tipAddMinutes : .tipTakeMinutes
-        return Button {
-            Sounds.scrubTick()
-            model.engine.adjust(by: delta)
-        } label: {
-            Text(label)
-                .font(Theme.font(.callout))
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Theme.divider, lineWidth: 1))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(t(explains))
-    }
-
-    private func presetButton(_ minutes: Int) -> some View {
-        // highlight only an explicitly chosen preset: custom time
-        // and armed cycles leave the numbers untouched
-        let isActive = chosenPreset == minutes
-            && model.engine.state == .idle
-            && model.engine.cycle == nil
-            && model.engine.duration == TimeInterval(minutes * 60)
-        return Button {
-            // while a countdown is active the template does not apply — stop first
-            // (an accidental click must not reset a running timer)
-            if model.engine.state == .running || model.engine.state == .paused {
-                nudgeStopFirst()
-                return
-            }
-            chosenPreset = minutes
-            model.engine.setPreset(minutes: minutes)
-        } label: {
-            HoverLabel(
-                text: "\(minutes)",
-                size: 11,
-                weight: isActive ? .bold : .medium,
-                color: isActive ? Theme.textPrimary : Theme.textTertiary
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // the number itself, not "a preset": hovering 90 should say what 90 does
-        .help(t(.tipPresetSet).replacingOccurrences(of: "{n}", with: "\(minutes)"))
-    }
-
-    private func restoreButton(_ stash: TimerEngine.Stash) -> some View {
-        Button {
-            model.engine.restoreStash()
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "arrow.uturn.backward")
-                    .font(.system(size: 8, weight: .semibold))
-                Text(TimeFormatting.short(stash.remaining))
-                    .font(Theme.font(.caption))
-            }
-            .foregroundStyle(Theme.textSecondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .overlay(
-                RoundedRectangle(cornerRadius: 3)
-                    .stroke(Theme.divider, lineWidth: 1)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(t(.tipRestoreTo).replacingOccurrences(
-            of: "{n}", with: TimeFormatting.display(stash.remaining)))
-    }
-
-    private var resetButton: some View {
-        Button {
-            model.engine.reset()
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 9, weight: .semibold))
-                Text("reset")
-                    .font(Theme.font(.micro))
-            }
-            .foregroundStyle(Theme.textSecondary)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-            .overlay {
-                RoundedRectangle(cornerRadius: 5)
-                    .stroke(Theme.textPrimary, lineWidth: 1.5)
-                    .opacity(resetHintPulse ? 0.9 : 0)
-            }
-            .padding(.horizontal, -4)
-            .padding(.vertical, -2)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // the time it goes back to, which is the set duration however it was
-        // set: a preset, a drag, or typed in
-        .help(t(.tipResetTo).replacingOccurrences(
-            of: "{n}", with: TimeFormatting.display(model.engine.duration)))
-    }
-
-    // MARK: - Display
-
-    private var display: some View {
-        let state = model.engine.state
-        let scrubbable = state == .idle || state == .finished
-        return VStack(spacing: 6) {
-            TimerReadout(
-                engine: model.engine,
-                usesElapsed: false,
-                style: displayStyle,
-                cell: dotCellFull,
-                textSize: textSizeFull,
-                unitsSize: unitsSizeFull,
-                highlight: editHighlight,
-                lang: lang
-            )
-            .background(displayWidthReader)
-            .contentShape(Rectangle())
-            .simultaneousGesture(SpatialTapGesture().onEnded { value in
-                // "okay, got it": clicking the blinking digits silences the ring
-                // and returns the timer to the set time
-                if model.engine.state == .finished {
-                    model.engine.reset()
-                    return
-                }
-                guard displayStyle == "dots" else { return }
-                lastDisplayTap = Date()
-                selectUnit(atX: value.location.x, cell: dotCellFull)
-            })
-            .simultaneousGesture(scrubGesture(cell: dotCellFull))
-            .modifier(DigitPointerTracking(changed: digitPointer))
-            // fixed row under the display: hint ↔ reset, with the stash next to it
-            HStack(spacing: 14) {
-                if !scrubbable {
-                    resetButton
-                }
-                if let stash = model.engine.stash {
-                    restoreButton(stash)
-                }
-            }
-            .frame(height: 18)
-        }
-        .padding(.top, 6)
-    }
-
-    /// Scrubbing on the display: dragging over hours/minutes/seconds spins that digit group.
-    /// Overflow carries over by itself — everything is computed in seconds internally.
-    private func scrubGesture(cell: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 4)
-            .onChanged { value in
-                guard !model.engine.isStopwatch else { return }
-                guard model.engine.state == .idle || model.engine.state == .finished else { return }
-                if scrubBaseDuration == nil {
-                    scrubBaseDuration = model.engine.duration
-                    // digit group — from the point where the drag started: HH | MM | SS;
-                    // width — measured on the visible display (any style)
-                    let fallback = CGFloat(DotFont.columns(for: "00:00:00")) * cell
-                    let width = displayMeasuredWidth > 0 ? displayMeasuredWidth : fallback
-                    let fraction = value.startLocation.x / max(width, 1)
-                    scrubUnit = unitForScrub(fraction: fraction)
-                    editUnit = scrubUnit
-                }
-                let unit = scrubUnit ?? 60
-                let pxPerStep: CGFloat = unit == 3600 ? 14 : (unit == 60 ? 7 : 3)
-                // scrubbing works in any direction: right/up — more,
-                // left/down — less; on a diagonal take the dominant axis
-                // so the speed does not double
-                let dx = value.translation.width
-                let dy = -value.translation.height
-                let travel = abs(dx) >= abs(dy) ? dx : dy
-                let steps = (travel / pxPerStep).rounded()
-                let newDuration = (scrubBaseDuration ?? 0) + Double(steps) * unit
-                if newDuration != model.engine.duration {
-                    chosenPreset = nil // custom time — no preset highlight
-                    Sounds.scrubTick() // quiet ratchet tick on each step
-                }
-                model.engine.setDuration(newDuration)
-            }
-            .onEnded { _ in
-                scrubBaseDuration = nil
-                scrubUnit = nil
-            }
-    }
-
-    // MARK: - Transport
-
-    private var transport: some View {
-        // The play button stays centred in the row and the mode toggle sits at
-        // the trailing edge — the same place it holds in the compact clock.
-        HStack(spacing: 0) {
-            // mirror weight, keeps play centred — invisible AND untouchable, or
-            // it would be a live button nobody can see
-            stopwatchToggle
-                .opacity(0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            Spacer(minLength: 0)
-            playPauseButton
-            Spacer(minLength: 0)
-            stopwatchToggle
-        }
-    }
-
-    private var playPauseButton: some View {
-        let state = model.engine.state
-        let running = state == .running
-        let isStart = state == .idle || state == .finished
-        let glyph = isStart ? Theme.playFg : Theme.textPrimary
-        return Button {
-            model.engine.toggle()
-        } label: {
-            Group {
-                if running {
-                    Image(systemName: "pause.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(glyph)
-                } else {
-                    // the house rounded play triangle, not SF's sharp play.fill
-                    PlayGlyph(color: glyph, box: 48 * 0.315)
-                }
-            }
-                .frame(width: 48, height: 48)
-                .background(isStart ? Theme.playBg : .clear, in: Circle())
-                .overlay {
-                    if running {
-                        RunningRing()
-                    } else if !isStart {
-                        Circle().stroke(Theme.controlStroke, lineWidth: 1.5)
-                    }
-                }
-                .overlay {
-                    Circle()
-                        .stroke(Theme.textPrimary, lineWidth: 2)
-                        .opacity(stopHintPulse ? 0.9 : 0)
-                }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        // what this press does right now, not "start or pause" forever
-        .help(t(running ? .tipPlayPauseNow : (state == .paused ? .tipPlayResume : .tipPlayStart)))
-    }
-
-    // MARK: - Converter
-
-    private var convertZone: some View {
-        Button {
-            model.openConverterWindow?()
-        } label: {
-            HStack(spacing: 6) {
-                ModuleMarkIcon(symbol: "doc.zipper",
-                               color: dropTargeted ? Theme.editing : Theme.textSecondary)
-                // "file converter", not just "converter": next to "file
-                // archives" the bare word leaves people guessing. lineLimit
-                // keeps the card exactly as tall as the archive one, since an
-                // unclamped label reports a taller line box.
-                Text(t(.convertLabel))
-                    .font(Theme.font(.callout))
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(1)
-                Spacer()
-                RowActionIcon(symbol: "arrow.up.forward.app", compact: true)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(t(.convertLabel))
-        .background(Theme.rowBg, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(
-            RoundedRectangle(cornerRadius: 7)
-                .stroke(dropTargeted ? Theme.editing : .clear, lineWidth: 1)
-        )
-        .hoverHighlight(7)
-        .snapshotAwareDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
-            Task {
-                var urls: [URL] = []
-                for provider in providers {
-                    if let url = await loadFileURL(provider) {
-                        urls.append(url)
-                    }
-                }
-                model.converter.addToBatch(urls)
-                model.openConverterWindow?()
-            }
-            return true
-        }
-    }
-
     // MARK: - Main screen modules
 
     // "system"/"tracker"/"todos" are deliberately NOT here: they live only in
     // the tabs model (the monitor tab and the tracker+todos tab from `migrate`).
     // Adding one here would make `moduleOrder` append it AND `migrate` place it
     // in its own tab — a duplicate key the tabs model rejects.
-    private static let allModules = ["timer", "awake", "clipboard", "convert", "sound", "windows", "speedtest", "torrent", "color", "ocr", "shot", "annotate", "archive", "keyboard", "vpn", "uninstall", "network", "prompter"]
+    private static let allModules = ["awake", "vpn", "keyboard", "todos", "torrent"]
     static let defaultModuleOrder = ModuleCatalog.defaultModuleOrder
-
-    /// Modules that ship HIDDEN. They serve a narrower audience (designers,
-    /// developers) and must be a deliberate opt-in: an ordinary user should not
-    /// find them cluttering the panel after an update. Torrent is not here, it
-    /// is handled by its own toggle below.
-    private static let optInModules = ["color", "ocr", "vpn"]
+    private static let optInModules = ["vpn"]
 
     /// Modules INTRODUCED in this release that must NOT appear until they are
     /// asked for. Empty for the markup pair by Anton's decision (2026-09-09):
@@ -3377,38 +2295,6 @@ struct PanelView: View {
         HotkeyManager.shared.refreshModuleHotkeys()
     }
 
-    /// The three window modules, in the order the row shows them. The
-    /// uninstaller is NOT here: its row is already two buttons, remove an app
-    /// and clear the cache, and a one-word row holds one of them at most.
-    private static let toolModules = ["convert", "archive"]
-    /// The synthetic key the collapsed row is rendered under. Never stored: it
-    /// exists only for one draw, so the spaces model keeps holding the real three
-    /// and switching the setting back changes nothing else.
-    private static let toolsRowKey = "tools:row"
-
-    /// The module list as it is DRAWN. With `toolsOneRow` on, the first of the
-    /// three tools becomes the combined row and the others disappear from the
-    /// list; with it off, nothing changes.
-    private func collapsedModules(_ modules: [String]) -> [String] {
-        guard toolsOneRow else { return modules }
-        let present = modules.filter { Self.toolModules.contains($0) }
-        guard present.count > 1 else { return modules }
-        var replaced = false
-        return modules.compactMap { key in
-            guard Self.toolModules.contains(key) else { return key }
-            guard !replaced else { return nil }
-            replaced = true
-            return Self.toolsRowKey
-        }
-    }
-
-    /// Which tools the collapsed row offers, in the panel's own order.
-    private func toolsInRow(_ id: UUID) -> [ToolsRowView.Tool] {
-        visibleModules(in: id)
-            .filter { Self.toolModules.contains($0) }
-            .compactMap { ToolsRowView.Tool(rawValue: $0) }
-    }
-
     private func visibleModules(in id: UUID) -> [String] {
         (tabsModel.tabs.first { $0.id == id }?.moduleKeys ?? [])
             .filter { moduleVisible($0) }
@@ -3456,34 +2342,20 @@ struct PanelView: View {
         HotkeyManager.shared.refreshModuleHotkeys()
         ModuleActivation.announceChange()
         if key == "torrent", !hidden { model.torrent.prefetchEngineIfNeeded() }
-        if !hidden { askForTheScreenIfNeeded([key]) }
-    }
-
-    /// SPEC: docs/spec.md — "Screen recording is asked for before a module that reads the screen opens".
-    private func askForTheScreenIfNeeded(_ keys: [String]) {
-        guard keys.contains(where: { ModuleCatalog.needsScreenRecording.contains($0) }),
-              !Snapshot.active, !CGPreflightScreenCaptureAccess() else { return }
-        PermissionRepair.askForTheScreen()
     }
 
     private func deactivateModule(_ key: String) {
         setModuleHidden(key, true)
     }
 
-    /// SPEC: docs/spec.md — "Switching a module off".
     private var moduleActivity: ModuleShutdown.Activity {
         let now = Date()
-        let engineState = model.engine.state
         let downloading = model.torrent.torrents.filter {
             !($0.optimisticPaused ?? ($0.pausedByPolicy || $0.stats?.state == .paused))
         }
         return ModuleShutdown.Activity(
-            timerRunning: engineState == .running || engineState == .paused,
             keepAwakeActive: model.keepAwake.hasModuleWork,
-            trackerRunning: model.tracker.isTracking,
             activeDownloads: downloading.count,
-            converterBusy: model.converter.busy,
-            archiveRunning: model.archive.jobs.contains { $0.state == .running },
             armedReminders: model.todos.list.items.filter {
                 (RemindSchedule.effectiveFiring($0).map { $0 > now }) ?? false
             }.count)
@@ -3503,12 +2375,9 @@ struct PanelView: View {
         confirmModuleOff = nil
     }
 
-    /// SPEC: docs/spec.md — "Switching a module off", the table of stops.
     private func stopModuleWork(_ key: String) {
         switch key {
-        case "timer": model.engine.reset()
         case "awake": model.keepAwake.stopForModuleOff()
-        case "tracker": model.tracker.engine.stopActive()
         case "torrent":
             for torrent in model.torrent.torrents { model.torrent.pause(id: torrent.id) }
             model.torrent.stopEngine()
@@ -3528,130 +2397,34 @@ struct PanelView: View {
         }
     }
 
-    /// SPEC: docs/spec.md — "Tooltips", a module says what it is for wherever it is hovered.
     private func moduleHint(_ key: String) -> String {
-        if AppShelves.shelfID(fromModuleKey: key) != nil { return t(.purposeApps) }
         guard let purpose = ModulePresentation.purposeKey(key) else { return "" }
         return "\(moduleTitle(key)): \(t(purpose))"
     }
 
     private func moduleTitle(_ key: String) -> String {
         switch key {
-        case "timer": return t(.aboutTabTimer)
         case "awake": return t(.awakeOff)
-        case "clipboard": return t(.tabClipboard)
-        case "sound": return t(.soundLabel)
-        case "convert": return t(.convertLabel)
-        case "windows": return t(.windowsLabel)
-        case "speedtest": return t(.speedtestLabel)
         case "torrent": return t(.torrentLabel)
-        case "color": return t(.colorLabel)
-        case "ocr": return t(.ocrLabel)
-        case "shot": return t(.shotLabel)
-        case "annotate": return t(.annotateLabel)
         case "vpn": return t(.vpnLabel)
-        case "network": return t(.networkLabel)
-        case Self.appsChoice: return t(.appsLabel)
-        case let key where AppShelves.shelfID(fromModuleKey: key) != nil:
-            return Substitutions.isolate(model.appShelves.shelf(withKey: key)?.title ?? "",
-                                         or: t(.appsLabel))
-        case "archive": return t(.archiveLabel)
-        case "uninstall": return t(.uninstallLabel)
         case "keyboard": return t(.keylockLabel)
-        case "system": return t(.tabSystem)
-        case "tracker": return t(.trackerLabel)
         case "todos": return t(.todosLabel)
-        case "prompter": return t(.prompterLabel)
         default: return key
         }
     }
 
-
     @ViewBuilder private func moduleContent(_ key: String, in spaceID: UUID) -> some View {
         switch key {
-        case "timer": timerModule
         case "awake": keepAwakeSection
-        case "clipboard":
-            ClipboardView(clipboard: model.clipboard, lang: lang,
-                          screenVisibleHeight: model.panelScreenVisibleHeight,
-                          pasteIntoPreviousApp: { model.pasteIntoPreviousApp?() },
-                          onSearchFocusChanged: { clipboardSearching = $0 },
-                          onExpandedChanged: { expanded in
-                              spaceHeightCache.setExpanded(expanded, module: "clipboard", in: spaceID)
-                          })
-                .id(model.themeVersion)
-        case "convert": convertZone
-        case "windows": windowSnapRow
-        case "speedtest": speedtestRow
         case "torrent":
             TorrentView(torrent: model.torrent, lang: lang)
-                .id(model.themeVersion)
-        case "color":
-            ColorPickerView(picker: model.colorPicker, clipboard: model.clipboard, lang: lang,
-                            closePanel: { model.closePanel?() },
-                            reopenPanel: { [weak model] in
-                                // back to the space the eyedropper lives on, so
-                                // the new colour is the thing you land on
-                                model?.reopenPanel?(.spaceContaining("color"))
-                            })
                 .id(model.themeVersion)
         case "vpn":
             VPNView(vpn: model.vpn, lang: lang)
                 .id(model.themeVersion)
-        case let key where AppShelves.shelfID(fromModuleKey: key) != nil:
-            // Shelves are the one module that exists in several copies, so the
-            // key carries which one this is.
-            if let id = AppShelves.shelfID(fromModuleKey: key) {
-                AppShelfView(shelves: model.appShelves, shelfID: id, lang: lang)
-                    .id(model.themeVersion)
-            }
-        case "ocr":
-            ScreenTextView(reader: model.screenText, lang: lang,
-                           closePanel: { model.closePanel?() },
-                           openWindow: { model.openScreenTextWindow?() })
-                .id(model.themeVersion)
-        case "shot":
-            ShotView(shot: model.shot, lang: lang,
-                     closePanel: { model.closePanel?() })
-                .id(model.themeVersion)
-        case "annotate":
-            ScreenAnnotateRow(annotate: model.annotate, lang: lang,
-                              closePanel: { model.closePanel?() })
-                .id(model.themeVersion)
-        case "archive":
-            ArchiveView(archive: model.archive, lang: lang,
-                        openWindow: { model.openArchiveWindow?() })
-                .id(model.themeVersion)
-        case "uninstall":
-            UninstallView(uninstall: model.uninstall, lang: lang,
-                          openWindow: { model.openUninstallWindow?() })
-                .id(model.themeVersion)
-        case "prompter":
-            PrompterRow(prompter: model.prompter, lang: lang,
-                        closePanel: { model.closePanel?() })
-                .id(model.themeVersion)
-        case Self.toolsRowKey:
-            ToolsRowView(lang: lang, tools: toolsInRow(spaceID)) { tool in
-                switch tool {
-                case .convert: model.openConverterWindow?()
-                case .archive: model.openArchiveWindow?()
-                }
-            }
-            .id(model.themeVersion)
         case "keyboard":
             KeyboardLockView(lock: model.keyboardLock, lang: lang,
                              closePanel: { model.closePanel?() })
-                .id(model.themeVersion)
-        case "system":
-            StatsView(stats: model.stats, lang: lang, preview: !previewModules.isEmpty)
-                .id(model.themeVersion)
-        case "tracker":
-            TrackerView(tracker: model.tracker, lang: lang,
-                        onEditingChanged: { trackerEditing = $0 },
-                        onDraggingChanged: { trackerDragging = $0; syncKeyboardCapture() },
-                        onCardExpandedChanged: { expanded in
-                            spaceHeightCache.setExpanded(expanded, module: "tracker", in: spaceID)
-                        })
                 .id(model.themeVersion)
         case "todos":
             TodosView(todos: model.todos, lang: lang,
@@ -3665,21 +2438,13 @@ struct PanelView: View {
     }
 
     @ViewBuilder private func moduleContentWithHint(_ key: String, in tabID: UUID) -> some View {
-        if key == "sound" || key == "clipboard" {
-            // Independent controls and clipboard previews must not inherit module-wide help.
-            moduleContent(key, in: tabID)
-        } else {
-            moduleContent(key, in: tabID).help(moduleHint(key))
-        }
+        moduleContent(key, in: tabID).help(moduleHint(key))
     }
 
     @ViewBuilder private func moduleBlock(_ key: String, in tabID: UUID) -> some View {
         let others = tabsModel.tabs.enumerated().filter { $0.element.id != tabID }
         moduleContentWithHint(key, in: tabID)
-            // The collapsed tools row stands for three modules at once, so the
-            // "move to / hide" menu would be lying about what it moves.
             .contextMenu {
-                if key != Self.toolsRowKey {
                 if !others.isEmpty {
                     Menu(t(.moduleMoveTo).capitalizedFirst) {
                         ForEach(others, id: \.element.id) { index, tab in
@@ -3696,332 +2461,7 @@ struct PanelView: View {
                 } label: {
                     Label(t(.moduleDisable).capitalizedFirst, systemImage: "power")
                 }
-                }
             }
-    }
-
-    /// Clock first, templates under it. The clock row never moves: the mode
-    /// toggle is always at its trailing edge, and the templates appear and
-    /// disappear BELOW, where nothing above them can shift. The stopwatch has
-    /// no templates, and switching to it must not pull the clock upward.
-    private var timerModule: some View {
-        VStack(spacing: 16) {
-            if timerCompact {
-                compactTimer
-            } else {
-                VStack(spacing: 8) {
-                    display
-                    transport
-                }
-            }
-            if !model.engine.isStopwatch, showPresetsRow || showCyclesRow {
-                VStack(spacing: 3) {
-                    if showPresetsRow {
-                        presetsRow
-                    }
-                    if showCyclesRow {
-                        cyclesRow
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - Speed test
-
-    private var speedtestRow: some View {
-        let speed = model.speedTest
-        // tight spacing: every language should fit the label without an ellipsis
-        return HStack(spacing: 6) {
-            Image(systemName: "speedometer")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.textSecondary)
-            // SPEC: docs/spec.md — "Speed test": the row keeps the short word beside its figures.
-            Text(t(.speedtestRowLabel))
-                .font(Theme.font(.callout))
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-            Spacer()
-            Group {
-                if speed.isRunning {
-                    // live digits from the pty + honest seconds
-                    let down = speed.liveDown.map { speedValueText($0) } ?? "—"
-                    let up = speed.liveUp.map { speedValueText($0) } ?? "—"
-                    Text("↓ \(down) · ↑ \(up) · \(speed.elapsed)s")
-                        .font(Theme.font(.caption))
-                        .foregroundStyle(Theme.textSecondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize()
-                    speedStopIcon
-                } else if let last = speed.last {
-                    // stale (30+ min or a different network): barely visible.
-                    // RPM sits in the row itself, not in a tooltip
-                    Text("\(speedPairText(down: last.down, up: last.up)) · \(last.rpm.map(String.init) ?? "—") RPM")
-                        .font(Theme.font(.caption))
-                        // an old measurement stays readable but clearly "faded"
-                        .foregroundStyle(speed.isStale ? Theme.textTertiary.opacity(0.45) : Theme.textPrimary)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .help("\(t(.speedResponsiveness)): \(last.rpm.map(String.init) ?? "—") RPM")
-                    if !Snapshot.active {
-                        // hidden in product-page screenshots: the row reaches
-                        // the panel edge and reads as broken alignment
-                        speedRefreshIcon
-                    }
-                } else if speed.failed {
-                    Text(t(.speedtestFail))
-                        .font(Theme.font(.caption))
-                        .foregroundStyle(Theme.textTertiary)
-                    speedRefreshIcon
-                } else {
-                    // the first button is light, like the other text actions
-                    Button {
-                        model.speedTest.run()
-                    } label: {
-                        HoverLabel(text: t(.speedtestRun), size: 10, color: Theme.textTertiary)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(t(.speedtestRun))
-                }
-            }
-            .frame(height: 24) // row height does not shift between states
-        }
-    }
-
-    /// Speed with its own unit: a slow upload does not hide
-    /// behind a generic "Mbps" (620 Kbps instead of "1").
-    private func speedValueText(_ mbps: Double) -> String {
-        if mbps >= 10 { return "\(Int(mbps.rounded())) \(t(.unitMbps))" }
-        if mbps >= 1 { return String(format: "%.1f %@", mbps, t(.unitMbps)) }
-        return "\(Int((mbps * 1000).rounded())) \(t(.unitKbps))"
-    }
-
-    /// "↓ 834 Mbps · ↑ 112 Mbps" — every value carries its OWN unit
-    /// (a bare number is ambiguous, and the two can differ: Kbit/s vs
-    /// Mbit/s); thin spaces keep the row compact enough for the label
-    private func speedPairText(down: Double?, up: Double?) -> String {
-        "↓ \(down.map(speedValueText) ?? "—") · ↑ \(up.map(speedValueText) ?? "—")"
-    }
-
-    /// SPEC: docs/spec.md — "Speed test", stopping early.
-    private var speedStopIcon: some View {
-        Button {
-            model.speedTest.stop()
-        } label: {
-            Image(systemName: "stop.fill")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Theme.textTertiary)
-                .frame(width: 20, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(t(.speedtestStop))
-        .hoverHighlight(4)
-    }
-
-    private var speedRefreshIcon: some View {
-        Button {
-            model.speedTest.run()
-        } label: {
-            // 12pt — same as all action icons; height 24 centers
-            // the glyph within the row rather than on its bottom edge
-            Image(systemName: "arrow.clockwise")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Theme.textTertiary)
-                .frame(width: 20, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(t(.tipRunSpeedtest))
-        .hoverHighlight(4)
-    }
-
-
-
-    // MARK: - Window manager
-
-    private var windowSnapRow: some View {
-        // The short layout is one row of 8, the full one is TWO rows of 8.
-        // Rows must be exactly equal length, otherwise Spacers stretch the
-        // shorter row and the columns drift.
-        let essentials: [WindowSnapController.Position] =
-            [.leftHalf, .rightHalf, .topHalf, .bottomHalf, .center, .maximize]
-        return Group {
-            if windowsLayout == "row" {
-                // short: 8 zones — no big gaps between buttons
-                snapButtonsRow(essentials + [.leftTwoThirds, .rightTwoThirds])
-            } else {
-                // full: two even rows of 8 (rarely used top/bottom thirds removed)
-                VStack(spacing: 6) {
-                    snapButtonsRow(essentials + [.leftTwoThirds, .rightTwoThirds])
-                    snapButtonsRow([.topLeft, .topRight, .bottomLeft, .bottomRight,
-                                    .leftThird, .centerThird, .rightThird, .centerHalf])
-                }
-            }
-        }
-    }
-
-    private func snapButtonsRow(_ positions: [WindowSnapController.Position]) -> some View {
-        // edge glyphs flush with the panel's overall padding, equal air in between
-        HStack(spacing: 0) {
-            ForEach(Array(positions.enumerated()), id: \.element) { index, position in
-                if index > 0 {
-                    Spacer(minLength: 4)
-                }
-                Button {
-                    WindowSnapController.shared.apply(position)
-                } label: {
-                    snapGlyph(position)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .hoverHighlight(5)
-                .help(t(snapHelp(position)))
-            }
-        }
-        .padding(.horizontal, -5) // compensates the inner padding of the edge buttons
-    }
-
-    /// Each zone glyph names itself on hover — the diagrams are small, and
-    /// "top left" is not always obvious at 14pt.
-    private func snapHelp(_ position: WindowSnapController.Position) -> L10nKey {
-        switch position {
-        case .leftHalf: return .tipSnapLeftHalf
-        case .rightHalf: return .tipSnapRightHalf
-        case .topHalf: return .tipSnapTopHalf
-        case .bottomHalf: return .tipSnapBottomHalf
-        case .topLeft: return .tipSnapTopLeft
-        case .topRight: return .tipSnapTopRight
-        case .bottomLeft: return .tipSnapBottomLeft
-        case .bottomRight: return .tipSnapBottomRight
-        case .center: return .tipSnapCenter
-        case .maximize: return .tipSnapMaximize
-        case .leftThird: return .tipSnapLeftThird
-        case .centerThird: return .tipSnapCenterThird
-        case .rightThird: return .tipSnapRightThird
-        case .leftTwoThirds: return .tipSnapLeftTwoThirds
-        case .rightTwoThirds: return .tipSnapRightTwoThirds
-        case .centerHalf: return .tipSnapCenterHalf
-        case .topThird: return .tipSnapTopThird
-        case .bottomThird: return .tipSnapBottomThird
-        }
-    }
-
-    /// Mini zone diagram: screen frame + filled area.
-    private func snapGlyph(_ position: WindowSnapController.Position) -> some View {
-        Canvas { ctx, size in
-            let outer = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
-            ctx.stroke(
-                Path(roundedRect: outer, cornerRadius: 3),
-                with: .color(Theme.textTertiary), lineWidth: 1
-            )
-            // for "center" the glyph fill is smaller than the real zone —
-            // otherwise it is indistinguishable from "maximize"
-            let u = position == .center
-                ? CGRect(x: 0.24, y: 0.2, width: 0.52, height: 0.6)
-                : position.unit
-            // fill inset is minimal: with a bigger inset "half" collapsed
-            // into a sliver at the edge and proportions were unreadable
-            let inner = CGRect(
-                x: outer.minX + u.minX * outer.width,
-                y: outer.minY + (1 - u.maxY) * outer.height,
-                width: u.width * outer.width,
-                height: u.height * outer.height
-            ).insetBy(dx: 1, dy: 1)
-            ctx.fill(Path(roundedRect: inner, cornerRadius: 1.5), with: .color(Theme.textSecondary))
-        }
-        .frame(width: 26, height: 16)
-    }
-
-    private func loadFileURL(_ provider: NSItemProvider) async -> URL? {
-        await withCheckedContinuation { continuation in
-            provider.loadItem(forTypeIdentifier: "public.file-url", options: nil) { item, _ in
-                if let data = item as? Data,
-                   let url = URL(dataRepresentation: data, relativeTo: nil) {
-                    continuation.resume(returning: url)
-                } else if let url = item as? URL {
-                    continuation.resume(returning: url)
-                } else {
-                    continuation.resume(returning: nil)
-                }
-            }
-        }
-    }
-
-    private var converterSettings: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Text(t(.convAutoClearLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Theme.MiniSwitch(isOn: $convAutoClear)
-            }
-
-            // format/scale/quality are asked in the converter window itself
-            // on every conversion — here only where to put the result
-            HStack {
-                Text(t(.convDestLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                destChip("downloads", t(.convDestDownloads))
-                destChip("same", t(.convDestSame))
-                Button {
-                    chooseDestinationFolder()
-                } label: {
-                    Text(convDest == "custom" && !convDestPath.isEmpty
-                        ? Substitutions.isolate(
-                            URL(fileURLWithPath: convDestPath).lastPathComponent, or: "…")
-                        : "…")
-                        .font(Theme.font(.caption))
-                        .foregroundStyle(convDest == "custom" ? Theme.textPrimary : Theme.textTertiary)
-                        .lineLimit(1)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            convDest == "custom" ? Theme.chipBg : .clear,
-                            in: RoundedRectangle(cornerRadius: 5)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .stroke(convDest == "custom" ? Theme.controlStroke : Theme.divider, lineWidth: 1)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(t(.convDestLabel))
-                .hoverHighlight(5)
-            }
-        }
-    }
-
-    private func convChip(_ raw: String, _ label: String) -> some View {
-        settingChip(label, active: convFormat == raw) { convFormat = raw }
-    }
-
-    private func scaleChip(_ value: Double) -> some View {
-        settingChip(value == 1.0 ? "1×" : String(format: "%.2g×", value), active: convScale == value) {
-            convScale = value
-        }
-    }
-
-    private func destChip(_ raw: String, _ label: String) -> some View {
-        settingChip(label, active: convDest == raw) { convDest = raw }
-    }
-
-    private func settingChip(_ label: String, active: Bool, action: @escaping () -> Void) -> some View {
-        SettingChip(label, active: active, action: action)
-    }
-
-    private func chooseDestinationFolder() {
-        guard let url = FilePicker.open(.folders).first else { return }
-        convDestPath = url.path
-        convDest = "custom"
     }
 
     // MARK: - Keep awake
@@ -4265,22 +2705,10 @@ struct PanelView: View {
 
     @ViewBuilder private func moduleSettings(_ key: String) -> some View {
         switch key {
-        case "timer": timerSettings
-        case "system": thresholdsSection
         case "awake": awakeSettings
-        case "clipboard": clipboardSettings
-        case "color": colorSettings
-        case "tracker": trackerSettings
         case "todos": todosSettings
         case "vpn": vpnSettings
-        case "convert": converterSettings
-        case "archive": archiveSettings
         case "torrent": torrentSettings
-        case "windows": windowsSettings
-        case "shot": shotSettings
-        case "annotate": annotateSettings
-        case "ocr": ocrSettings
-        case "prompter": PrompterSettingsSection(prompter: model.prompter, lang: lang)
         default: EmptyView()
         }
     }
@@ -4503,15 +2931,8 @@ struct PanelView: View {
     /// Window-manager options on the module settings tab: the grid/row layout
     /// picker and the "resize windows with hotkeys" toggle with its ⌃⌥ zone-key
     /// grid. Toggling the switch re-registers the snap hotkeys.
-    private var windowsSettings: some View {
-        HStack {
-            Text(t(.windowsLayoutLabel))
-                .font(Theme.font(.body))
-                .foregroundStyle(Theme.textPrimary)
-            Spacer()
-            settingChip(t(.windowsGrid), active: windowsLayout == "grid") { windowsLayout = "grid" }
-            settingChip(t(.windowsRow), active: windowsLayout == "row") { windowsLayout = "row" }
-        }
+    private func settingChip(_ label: String, active: Bool, action: @escaping () -> Void) -> some View {
+        SettingChip(label, active: active, action: action)
     }
 
     /// The panel layout as one table, on the Android pattern: visible-only
@@ -4541,11 +2962,6 @@ struct PanelView: View {
                 deleteTabConfirmOverlay(id)
             }
         }
-        .overlay {
-            if let id = confirmDeleteShelf {
-                deleteShelfConfirmOverlay(id)
-            }
-        }
     }
 
     private var layoutSettings: some View {
@@ -4557,28 +2973,6 @@ struct PanelView: View {
                 Spacer()
             }
             modulesTable
-            // Chips can only move what exists, and grids of apps are the one
-            // module that comes in copies, so the table itself has to be able to
-            // make another one. ABOVE the caption and drawn as a real button:
-            // under a paragraph of grey text it reads as part of the paragraph.
-            Button { addShelf() } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(t(.appsAddShelf))
-                        .font(Theme.font(.caption, weight: .semibold))
-                }
-                .foregroundStyle(Theme.textPrimary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(Theme.rowBg, in: RoundedRectangle(cornerRadius: 7))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .hoverHighlight(7)
-            .help(t(.appsAddShelf))
-            // Airy caption under the table: what "inactive" means, and that both
-            // columns and the chips inside them are draggable.
             Text(t(.modulesTableHint))
                 .font(Theme.font(.caption))
                 .foregroundStyle(Theme.textTertiary)
@@ -4587,13 +2981,6 @@ struct PanelView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             catalogTray
-
-            appShelvesSettings
-
-            SettingsCard {
-                switchSetting(t(.settingsToolsOneRow), isOn: $toolsOneRow)
-            }
-            .padding(.top, 8)
         }
         .onDisappear { resetLayoutDrag() }
     }
@@ -4633,42 +3020,23 @@ struct PanelView: View {
                             }
                         },
                         preview: { _ in nil },
-                        extraTitle: { key in
-                            AppShelves.shelfID(fromModuleKey: key) != nil ? moduleTitle(key) : nil
-                        },
-                        extraBlurb: { key in
-                            AppShelves.shelfID(fromModuleKey: key) != nil ? t(.purposeApps) : nil
-                        }
+                        extraTitle: { _ in nil },
+                        extraBlurb: { _ in nil }
                     )
                 }
             }
         }
     }
 
-    /// The tray's groups: the settings grouping, minus every module that is
-    /// on — a group with nothing off collapses, and the whole tray hides
-    /// when everything is on (nothing to add back).
     private func trayGroups() -> [(id: String, title: String, modules: [String])] {
-        var groups = ModuleCatalog.settingsGroups(in: Self.storedModuleOrder()).compactMap {
+        ModuleCatalog.settingsGroups(in: Self.storedModuleOrder()).compactMap {
             group -> (id: String, title: String, modules: [String])? in
             let off = group.modules.filter { !moduleIsActive($0) }
             guard !off.isEmpty else { return nil }
             return (id: group.id, title: SettingsSidebar.groupTitle(group.id, lang: lang), modules: off)
         }
-        // Shelves are their own row type: not catalog modules, but they hide
-        // the same way, and a hidden shelf must be findable somewhere.
-        let hiddenShelves = tabsModel.tabs.flatMap(\.moduleKeys).filter {
-            AppShelves.shelfID(fromModuleKey: $0) != nil && tabsModel.isHidden($0)
-        }
-        if !hiddenShelves.isEmpty {
-            groups.append((id: "shelves", title: t(.appsLabel), modules: hiddenShelves))
-        }
-        return groups
     }
 
-    /// Tap-to-add from the tray: a hidden module simply turns back on in the
-    /// place it never left; one that is off the spaces entirely goes through
-    /// position memory first, the end of the first space as the fallback.
     private func enableFromTray(_ key: String) {
         if tabsModel.tabID(containing: key) != nil {
             setModuleHidden(key, false)
@@ -4679,7 +3047,6 @@ struct PanelView: View {
             }
             HotkeyManager.shared.refreshModuleHotkeys()
             ModuleActivation.announceChange()
-            askForTheScreenIfNeeded([key])
         }
     }
 
@@ -4689,146 +3056,10 @@ struct PanelView: View {
         dragLocation = nil
         dropColumn = nil
         hoveredChip = nil
-        confirmDeleteShelf = nil
         dragHeaderTab = nil
         dragHeaderTranslation = 0
         iconPickerTabID = nil
         confirmDeleteTab = nil
-    }
-
-    private var timerSettings: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Text(t(.menuBarCountdown))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Theme.MiniSwitch(isOn: $showCountdown)
-            }
-
-            HStack {
-                Text(t(.onFinish))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                ForEach(AlertMode.allCases) { mode in
-                    alertModeButton(mode)
-                }
-            }
-
-            HStack {
-                Text(t(.pauseMediaLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                    .help(t(.pauseMediaHint))
-                Spacer()
-                Theme.MiniSwitch(isOn: $pauseMedia)
-            }
-
-            HStack {
-                Text(t(.timerStyle))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                styleChip(t(.styleCompact), compact: true)
-                styleChip(t(.styleLarge), compact: false)
-            }
-
-            HStack {
-                Text(t(.displayStyleLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                displayStyleCard("dots", t(.styleDots))
-                displayStyleCard("text", t(.styleText))
-                displayStyleCard("units", t(.styleUnits))
-            }
-            HStack {
-                Text(t(.digitsSizeLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                // chips sized like the "timer size" ones — paired settings stay uniform
-                bigToggleChip(t(.digitsLargeLabel), active: digitsSize == "large") { digitsSize = "large" }
-                bigToggleChip(t(.digitsSmallLabel), active: digitsSize == "small") { digitsSize = "small" }
-            }
-
-            Rectangle()
-                .fill(Theme.divider)
-                .frame(height: 1)
-
-            presetsEditor
-
-            Rectangle()
-                .fill(Theme.divider)
-                .frame(height: 1)
-
-            cyclesEditor
-        }
-    }
-
-    /// Keep-awake, clipboard and converter have few settings, so they live as
-    /// sections on a single tab, alongside torrent. Windows is not here: it sits
-    /// on "general", next to the other hotkeys.
-    private var trackerSettings: some View {
-        VStack(spacing: 14) {
-            visibleRowsSetting(stored: $trackerVisibleRows)
-            switchSetting(t(.settingsImportantOnTop), isOn: $trackerImportantOnTop)
-            switchSetting(t(.trackerBarTime), isOn: $trackerTimeInBar)
-            // The streak heatmap lives in settings rather than the row list:
-            // it is an ambient stats surface, and the list's lean silhouette
-            // is a feature of its own. Nothing here is interactive — the
-            // math is pure HopCore, the grid is color and squares.
-            if !model.tracker.engine.data.intervals.isEmpty {
-                StreakHeatmap(intervals: model.tracker.engine.data.intervals, lang: lang)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            trackerExportRow
-        }
-    }
-
-    /// SPEC: docs/spec.md, "Tracker" — the history leaves as a file from here.
-    private var trackerExportRow: some View {
-        HStack {
-            Text(t(.trackerExportLabel))
-                .font(Theme.font(.body))
-                .foregroundStyle(Theme.textPrimary)
-            Spacer()
-            Button(t(.trackerExportButton), action: exportTrackerHistory)
-                .buttonStyle(.plain)
-                .font(Theme.font(.caption, weight: .semibold))
-                .foregroundStyle(Theme.textPrimary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Theme.fieldBg, in: RoundedRectangle(cornerRadius: 6))
-                .accessibilityIdentifier("hop.tracker.export")
-                .fixedSize()
-                .disabled(model.tracker.engine.data.intervals.isEmpty && model.tracker.engine.data.corrections.isEmpty)
-        }
-    }
-
-    private func exportTrackerHistory() {
-        let engine = model.tracker.engine
-        let day = DateFormatter()
-        day.calendar = engine.calendar
-        day.locale = Locale(identifier: "en_US_POSIX")
-        day.dateFormat = "yyyy-MM-dd"
-        let now = Date()
-        guard let picked = FilePicker.save(baseName: "hop-tracker-" + day.string(from: now),
-                                           formats: [("CSV", .commaSeparatedText), ("JSON", .json)],
-                                           formatLabel: t(.trackerExportFormat).capitalizedFirst)
-        else { return }
-        do {
-            let bytes: Data
-            if picked.format == 0 {
-                bytes = Data(TrackerExport.csv(engine.data, now: now, calendar: engine.calendar).utf8)
-            } else {
-                bytes = try TrackerExport.json(engine.data, now: now, calendar: engine.calendar)
-            }
-            try bytes.write(to: picked.url, options: .atomic)
-        } catch {
-            NSAlert(error: error).runModal()
-        }
     }
 
     private var todosSettings: some View {
@@ -4855,274 +3086,6 @@ struct PanelView: View {
             switchSetting(t(.settingsVpnMark), isOn: $vpnMenuBarMark)
             switchSetting(t(.settingsVpnHoldOff), isOn: $vpnHoldOff)
             SettingsNote(text: t(.settingsVpnHoldOffNote))
-        }
-    }
-
-    private var ocrSettings: some View {
-        VStack(spacing: 14) {
-            switchSetting(t(.settingsOcrWindow), isOn: $ocrShowsWindow)
-        }
-    }
-
-    private var archiveSettings: some View {
-        VStack(spacing: 14) {
-            ArchiveDefaultHandlerRow(label: t(.archiveMakeDefault),
-                                     doneLabel: t(.defaultHandlerDone),
-                                     restoreLabel: t(.archiveRestoreSystemHandlers))
-        }
-    }
-
-    @ViewBuilder private var appShelvesSettings: some View {
-        if !model.appShelves.shelves.shelves.isEmpty {
-            SettingsGroupLabel(title: t(.appsLabel))
-                .padding(.top, 8)
-            SettingsCard {
-                AppShelvesSettingsView(shelves: model.appShelves, lang: lang) {
-                    removeShelf($0)
-                }
-            }
-        }
-    }
-
-    /// The eyedropper's list is a slice of the clipboard history, so it carries
-    /// the same two knobs the clipboard has: how many colours to keep and how
-    /// many rows to show before scrolling.
-    private var shotSettings: some View {
-        VStack(spacing: 14) {
-            shotFolderRow
-            shotFormatRow
-            HStack {
-                Text(t(.shotDelayLabel)).font(Theme.font(.body)).foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Picker("", selection: $shotDelay) {
-                    Text(t(.shotDelayOff)).tag(0)
-                    Text("3").tag(3)
-                    Text("5").tag(5)
-                    Text("10").tag(10)
-                }
-                .labelsHidden()
-                .frame(width: 90)
-            }
-            HStack {
-                Text(t(.shotPointerLabel)).font(Theme.font(.body)).foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Theme.MiniSwitch(isOn: $shotPointer)
-            }
-            HStack {
-                Text(t(.shotOneWindow)).font(Theme.font(.body)).foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Theme.MiniSwitch(isOn: $shotOneWindow)
-            }
-            HStack {
-                Text(t(.shotSharedColour)).font(Theme.font(.body)).foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Theme.MiniSwitch(isOn: $shotSharedColour)
-            }
-        }
-    }
-
-    /// SPEC: docs/spec.md — both markup modules save into one folder, in one format.
-    private var annotateSettings: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Text(t(.annotateDrawMode)).font(Theme.font(.body)).foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Theme.MiniSwitch(isOn: $annotateStartsDrawing)
-            }
-            holdDrawRows
-            shotFolderRow
-            shotFormatRow
-        }
-    }
-
-    /// SPEC: docs/spec.md — "Ink while a key is held", the settings.
-    @ViewBuilder
-    private var holdDrawRows: some View {
-        HStack(spacing: 6) {
-            Text(t(.holdDrawLabel)).font(Theme.font(.body)).foregroundStyle(Theme.textPrimary)
-            Spacer()
-            if holdChordRefused {
-                Text(t(.hkTaken))
-                    .font(Theme.font(.micro))
-                    .foregroundStyle(Theme.accentRed)
-                    .lineLimit(1)
-            }
-            comboResetButton(isDefault: holdChordIsStandard) { MarkupSettings.store(holdChord: nil) }
-            comboChip(recordingHoldChord ? t(.hkRecord) : holdChordText, recording: recordingHoldChord) {
-                recordingHoldChord ? stopRecordingHoldChord() : startRecordingHoldChord()
-            }
-            Theme.MiniSwitch(isOn: $holdDrawOn)
-        }
-        .onDisappear { stopRecordingHoldChord() }
-
-        if holdDrawOn {
-            HStack {
-                Text(t(.holdDrawColour)).font(Theme.font(.body)).foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Button { showingHoldColour.toggle() } label: {
-                    Circle()
-                        .fill(Color(markupHex: holdInk.hex))
-                        .frame(width: 16, height: 16)
-                        .overlay(Circle().strokeBorder(Theme.glyphInk.opacity(0.2), lineWidth: 1))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $showingHoldColour) {
-                    MarkupColourPopover(ink: holdInkBinding)
-                }
-            }
-            HStack {
-                Text(t(.mkWidth)).font(Theme.font(.body)).foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Button { showingHoldWidth.toggle() } label: {
-                    Text("\(Int(holdInk.width.rounded()))")
-                        .font(Theme.font(.callout, weight: .semibold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .frame(minWidth: 32)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Theme.fieldBg, in: RoundedRectangle(cornerRadius: 5))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .hoverHighlight(5)
-                .popover(isPresented: $showingHoldWidth) {
-                    MarkupWidthPopover(ink: holdInkBinding, lang: lang)
-                }
-            }
-            if !AXIsProcessTrusted() || model.holdDraw?.tapFailed == true {
-                HStack(spacing: 6) {
-                    Text(t(.permNoAccess))
-                        .font(Theme.font(.caption))
-                        .foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    Button {
-                        PermissionRepair.askByHand(.accessibility)
-                    } label: {
-                        HoverLabel(text: t(.permGrant), size: 10, color: Theme.accentYellow)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(t(.permGrant))
-                }
-            }
-        }
-    }
-
-    private var holdChord: HoldChord {
-        HoldChord(storage: holdChordStored) ?? .standard
-    }
-
-    private var holdChordIsStandard: Bool { holdChord == .standard }
-
-    private var holdChordText: String {
-        holdChord.display(keyName: { HotkeyManager.Combo.keyName(UInt32($0)) })
-    }
-
-    private var holdInkBinding: Binding<MarkupInk> {
-        Binding(
-            get: { holdInk },
-            set: { ink in
-                holdInk = ink
-                MarkupSettings.store(holdInk: ink)
-            }
-        )
-    }
-
-    private func startRecordingHoldChord() {
-        stopRecordingHoldChord()
-        holdChordRefused = false
-        holdRecorder = HoldRecorder()
-        recordingHoldChord = true
-        model.holdDraw?.suspended = true
-        holdChordMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { event in
-            let outcome = event.type == .flagsChanged
-                ? holdRecorder.flagsChanged(keyCode: event.keyCode, flags: UInt64(event.modifierFlags.rawValue))
-                : holdRecorder.keyDown(event.keyCode)
-            switch outcome {
-            case .waiting:
-                break
-            case .cancelled:
-                stopRecordingHoldChord()
-            case let .recorded(chord):
-                if holdChordClashes(chord) {
-                    holdChordRefused = true
-                } else {
-                    MarkupSettings.store(holdChord: chord == .standard ? nil : chord)
-                }
-                stopRecordingHoldChord()
-            }
-            return nil
-        }
-    }
-
-    private func stopRecordingHoldChord() {
-        if let monitor = holdChordMonitor {
-            NSEvent.removeMonitor(monitor)
-            holdChordMonitor = nil
-        }
-        guard recordingHoldChord else { return }
-        recordingHoldChord = false
-        model.holdDraw?.suspended = false
-    }
-
-    private func holdChordClashes(_ chord: HoldChord) -> Bool {
-        guard let carbon = chord.carbonModifiers, let key = chord.keyCode else { return false }
-        return ModuleCatalog.allActions.contains { action in
-            guard let combo = hotkeys.combo(for: action) else { return false }
-            return combo.keyCode == UInt32(key) && combo.modifiers == carbon
-        }
-    }
-
-    private var shotFolderRow: some View {
-        HStack {
-            Text(t(.shotFolderLabel)).font(Theme.font(.body)).foregroundStyle(Theme.textPrimary)
-            Spacer()
-            Button(Substitutions.isolate(MarkupExport.folder().lastPathComponent, or: "…")) {
-                pickShotFolder()
-            }
-                .buttonStyle(.plain)
-                .font(Theme.font(.callout))
-                .foregroundStyle(Theme.textSecondary)
-                .id(shotFolder)
-        }
-    }
-
-    private var shotFormatRow: some View {
-        HStack {
-            Text(t(.shotFormatLabel)).font(Theme.font(.body)).foregroundStyle(Theme.textPrimary)
-            Spacer()
-            Picker("", selection: $shotFormat) {
-                Text("png").tag("png")
-                Text("jpg").tag("jpg")
-            }
-            .labelsHidden()
-            .frame(width: 90)
-        }
-    }
-
-    private func pickShotFolder() {
-        guard let url = FilePicker.open(.folders).first else { return }
-        shotFolder = url.path
-    }
-
-    private var colorSettings: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Text(t(.colorLimit))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                NumericField(value: $colorMax, range: 3...100)
-            }
-            HStack {
-                Text(t(.clipVisibleRows))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                NumericField(value: $colorVisibleRows, range: 1...10)
-            }
         }
     }
 
@@ -5285,90 +3248,6 @@ struct PanelView: View {
         }
     }
 
-    private var clipboardSettings: some View {
-        VStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 12) {
-                    Text(t(.clipboardLimit))
-                        .font(Theme.font(.body))
-                        .foregroundStyle(Theme.textPrimary)
-                    Spacer(minLength: 12)
-                    NumericField(value: $clipboardMax, range: 5...300)
-                }
-                SettingsNote(text: t(.clipboardLimitNote))
-            }
-            HStack {
-                Text(t(.clipVisibleRows))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                NumericField(value: $clipboardVisibleRows, range: 1...10)
-            }
-            switchSetting(t(.settingsClipToFile), isOn: $clipboardToFile)
-            // The format and the place are only questions once saving exists.
-            if clipboardToFile {
-                HStack {
-                    Text(t(.settingsClipToFileFormat))
-                        .font(Theme.font(.body))
-                        .foregroundStyle(Theme.textPrimary)
-                    Spacer()
-                    // Extensions as their own labels — the converter's chips do
-                    // the same, and "pdf" needs no translation.
-                    ForEach(ClipboardDocument.Format.allCases) { format in
-                        settingChip(format.label, active: clipboardToFileFormat == format.rawValue) {
-                            clipboardToFileFormat = format.rawValue
-                        }
-                    }
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    switchSetting(t(.settingsClipToFileAsk), isOn: $clipboardToFileAsk)
-                    // Where an unasked save lands, said out loud: without this the
-                    // switch reads as "choose a place" versus "choose nothing".
-                    SettingsNote(text: t(.settingsClipToFileNote))
-                        .padding(.trailing, SettingsNoteLayout.controlReserve)
-                }
-            }
-        }
-    }
-
-    /// Adds a grid of apps and places it on the first space, so it shows up
-    /// where the user just asked for it rather than in the inactive column.
-    private func addShelf() {
-        let key = model.appShelves.addShelf()
-        var tabs = tabsModel
-        tabs.ensure(modules: [key])
-        panelTabsRaw = tabs.encoded()
-    }
-
-    /// Deletes a grid and forgets its module key. Hiding is not enough here: the
-    /// module itself is gone, and a key left on a space would draw nothing.
-    ///
-    /// The key is found by the shelf it NAMES, not by its text: `moduleKey`
-    /// builds an uppercase uuid while a key stored in lowercase names the same
-    /// shelf, so matching as strings leaves the chip behind as a ghost nobody
-    /// can remove. The shelf itself may already be gone, and this still clears
-    /// the key.
-    private func removeShelf(_ id: UUID) {
-        var tabs = tabsModel
-        let keys = AppShelves.moduleKeys(for: id, in: tabs.tabs.flatMap(\.moduleKeys) + tabs.inactive)
-        for key in keys { tabs.remove(module: key) }
-        panelTabsRaw = tabs.encoded()
-        model.appShelves.removeShelf(id)
-    }
-
-    /// Drops keys that name a grid which no longer exists. Runs when the panel
-    /// appears, so a ghost left by an older build clears itself instead of
-    /// sitting in the module table forever.
-    private func dropOrphanedShelfKeys() {
-        let tabs = tabsModel
-        let orphans = model.appShelves.shelves
-            .orphanedModuleKeys(in: tabs.tabs.flatMap(\.moduleKeys) + tabs.inactive)
-        guard !orphans.isEmpty else { return }
-        mutateTabs { model in
-            for key in orphans { model.remove(module: key) }
-        }
-    }
-
     /// Which day the reminder's weekday row starts on. Defaults to the system's
     /// region — the US counts a week from Sunday, most of Europe from Monday —
     /// and can be overridden, because people move and their habits do not.
@@ -5517,11 +3396,6 @@ struct PanelView: View {
     /// One window zone: the shape it puts a window in, then its combination.
     private func zoneHotkeyRow(_ action: ModuleAction) -> some View {
         HStack(spacing: 10) {
-            if let name = action.zoneName,
-               let position = WindowSnapController.Position(rawValue: name) {
-                snapGlyph(position)
-                    .frame(width: 22, height: 14)
-            }
             hotkeyRecorder(action)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -5572,8 +3446,6 @@ struct PanelView: View {
         case "annotate": return "pencil.tip"
         case "prompter": return "text.alignleft"
         case "vpn": return "lock.shield"
-        case "network": return "network.badge.shield.half.filled"
-        case let key where AppShelves.shelfID(fromModuleKey: key) != nil: return "square.grid.3x3"
         case "torrent": return "arrow.down.circle"
         default: return "square.grid.2x2"
         }
@@ -5602,17 +3474,7 @@ struct PanelView: View {
 
     /// What a module's second key does, in its own words.
     private func actionLabel(_ action: ModuleAction) -> String {
-        switch action.id {
-        case "window": return t(.hkShotWindow)
-        case "screen": return t(.hkShotScreen)
-        case "repeat": return t(.hkShotRepeat)
-        case "muteMic": return t(.soundMicMuteKey)
-        case "pass": return t(.hkAnnotatePass)
-        case "play": return PrompterCopy.text(.keyPlay, lang)
-        case "faster": return PrompterCopy.text(.keyFaster, lang)
-        case "slower": return PrompterCopy.text(.keySlower, lang)
-        default: return action.id
-        }
+        return action.id
     }
 
     private func hotkeyRow(_ action: ModuleAction, label: String) -> some View {
@@ -5759,160 +3621,6 @@ struct PanelView: View {
         }
     }
 
-    // MARK: - Time presets
-
-    private var presetsEditor: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(t(.presetsLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Theme.MiniSwitch(isOn: $showPresetsRow)
-            }
-            HStack(spacing: 6) {
-                NumericField(value: $newPresetMinutes, range: 1...999)
-                Button {
-                    addPreset(newPresetMinutes)
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(width: 22, height: 22)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.divider, lineWidth: 1))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(t(.presetsLabel))
-                .hoverHighlight(4)
-                Spacer()
-            }
-            // chips wrap onto new lines — digits never get squeezed
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 56), spacing: 6, alignment: .leading)],
-                alignment: .leading, spacing: 6
-            ) {
-                ForEach(presets, id: \.self) { minutes in
-                    Button {
-                        removePreset(minutes)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("\(minutes)")
-                                .font(Theme.font(.callout, weight: .semibold))
-                                .foregroundStyle(Theme.textSecondary)
-                                .lineLimit(1)
-                                .fixedSize()
-                            Image(systemName: "xmark")
-                                .font(.system(size: 7, weight: .bold))
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 5)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.divider, lineWidth: 1))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .hoverHighlight(4)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var cyclesEditor: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(t(.cycleTemplatesLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Theme.MiniSwitch(isOn: $showCyclesRow)
-            }
-            HStack(spacing: 6) {
-                Text(t(.workLabel))
-                    .font(Theme.font(.micro))
-                    .foregroundStyle(Theme.textTertiary)
-                NumericField(value: $newCycleWork, range: 1...180)
-                Text(t(.restLabel))
-                    .font(Theme.font(.micro))
-                    .foregroundStyle(Theme.textTertiary)
-                NumericField(value: $newCycleRest, range: 0...60)
-                Text("×")
-                    .font(Theme.font(.micro))
-                    .foregroundStyle(Theme.textTertiary)
-                NumericField(value: $newCycleRounds, range: 1...12)
-                Button {
-                    addCycleTemplate()
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(width: 22, height: 22)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.divider, lineWidth: 1))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(t(.restLabel))
-                .hoverHighlight(4)
-            }
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 84), spacing: 6, alignment: .leading)],
-                alignment: .leading, spacing: 6
-            ) {
-                ForEach(Array(cycleTemplates.enumerated()), id: \.offset) { index, template in
-                    Button {
-                        removeCycleTemplate(at: index)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("\(template.work)/\(template.rest)×\(template.rounds)")
-                                .font(Theme.font(.callout, weight: .semibold))
-                                .foregroundStyle(Theme.textSecondary)
-                                .lineLimit(1)
-                                .fixedSize()
-                            Image(systemName: "xmark")
-                                .font(.system(size: 7, weight: .bold))
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 5)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.divider, lineWidth: 1))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .hoverHighlight(4)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func addCycleTemplate() {
-        guard cycleTemplates.count < 6 else { return }
-        var list = cycleTemplates
-        list.append((newCycleWork, newCycleRest, newCycleRounds))
-        // ascending by work duration — the usual sort for such presets
-        list.sort { ($0.work, $0.rest, $0.rounds) < ($1.work, $1.rest, $1.rounds) }
-        cycleTemplatesRaw = list.map { "\($0.work)/\($0.rest)x\($0.rounds)" }.joined(separator: ",")
-    }
-
-    private func removeCycleTemplate(at index: Int) {
-        var list = cycleTemplates
-        guard list.indices.contains(index) else { return }
-        list.remove(at: index)
-        cycleTemplatesRaw = list.map { "\($0.work)/\($0.rest)x\($0.rounds)" }.joined(separator: ",")
-    }
-
-    private func removePreset(_ minutes: Int) {
-        presetsRaw = presets.filter { $0 != minutes }
-            .map(String.init).joined(separator: ",")
-    }
-
-    private func addPreset(_ minutes: Int) {
-        guard presets.count < 8 else { return }
-        presetsRaw = Array(Set(presets + [minutes])).sorted()
-            .map(String.init).joined(separator: ",")
-    }
-
     // MARK: - Updates
 
     /// SPEC: docs/spec.md — "Updates (settings window)".
@@ -5977,137 +3685,6 @@ struct PanelView: View {
         }
     }
 
-
-    // MARK: - System highlight thresholds
-
-    private var thresholdsSection: some View {
-        VStack(spacing: 12) {
-
-            HStack {
-                Text(t(.monitorColorLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Theme.MiniSwitch(isOn: $monitorColorful)
-            }
-            HStack {
-                Text(t(.monitorDetailedLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Theme.MiniSwitch(isOn: $monitorDetailed)
-            }
-            HStack {
-                Text(t(.monitorWindowLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                // one hour is the ceiling: the buffer holds 61 minutes, memory cost is trivial
-                ForEach([5, 10, 30, 60], id: \.self) { minutes in
-                    settingChip(
-                        minutes == 60 ? "1\(t(.unitHour))" : "\(minutes)\(t(.unitMin))",
-                        active: monitorWindowMin == minutes
-                    ) {
-                        monitorWindowMin = minutes
-                    }
-                }
-                .onAppear {
-                    // migration from the old 1-minute option
-                    if monitorWindowMin == 1 { monitorWindowMin = 5 }
-                }
-            }
-            HStack {
-                Text(t(.redAlertLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                Theme.MiniSwitch(isOn: $menuBarRedAlert)
-            }
-            if menuBarRedAlert {
-                // opt-in: macOS already shows the charge and warns about it
-                HStack {
-                    Text(t(.redAlertBatteryLabel))
-                        .font(Theme.font(.body))
-                        .foregroundStyle(Theme.textSecondary)
-                    Spacer()
-                    Theme.MiniSwitch(isOn: $menuBarRedAlertBattery)
-                }
-                .padding(.leading, 12)
-            }
-
-            HStack {
-                Text(t(.tempUnitLabel))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer()
-                unitChip("auto", label: t(.languageAuto))
-                unitChip("c", label: "°C")
-                unitChip("f", label: "°F")
-            }
-
-            // free input, digits only; red is always stricter than yellow
-            HStack {
-                SettingsNote(text: t(.thGeneralNote))
-                Spacer()
-            }
-            .padding(.top, 2)
-            ThresholdRow(label: t(.thLoad), yellow: $loadYellow, red: $loadRed, maxValue: 100)
-            ThresholdRow(label: t(.thGpu), yellow: $gpuYellow, red: $gpuRed, maxValue: 100)
-            ThresholdRow(label: t(.thDisk), yellow: $diskYellow, red: $diskRed, maxValue: 100)
-            VStack(alignment: .leading, spacing: 6) {
-                // battery is inverted: lower = worse, hence red < yellow
-                ThresholdRow(label: t(.thBatt), yellow: $battYellow, red: $battRed,
-                             maxValue: 100, inverted: true)
-                SettingsNote(text: t(.thBattNote))
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                // memory is the one row with TWO signals: macOS's pressure
-                // verdict always applies, and this threshold catches what that
-                // verdict is blind to — memory quietly parked on disk
-                ThresholdRow(label: t(.thSwap), yellow: $swapYellow, red: $swapRed,
-                             maxValue: 100)
-                SettingsNote(text: t(.memPressureNote))
-            }
-
-            // temperature has no threshold row on purpose: its color comes from
-            // macOS's own verdict, and the caption says so
-            HStack {
-                SettingsNote(text: t(.thermalNote))
-                Spacer()
-            }
-
-            HStack {
-                Spacer()
-                Button {
-                    loadYellow = Thresholds.loadYellowDefault
-                    loadRed = Thresholds.loadRedDefault
-                    gpuYellow = Thresholds.gpuYellowDefault
-                    gpuRed = Thresholds.gpuRedDefault
-                    diskYellow = Thresholds.diskYellowDefault
-                    diskRed = Thresholds.diskRedDefault
-                    battYellow = Thresholds.battYellowDefault
-                    battRed = Thresholds.battRedDefault
-                    swapYellow = Thresholds.swapYellowDefault
-                    swapRed = Thresholds.swapRedDefault
-                } label: {
-                    Text(t(.resetThresholds))
-                        .font(Theme.font(.caption))
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .stroke(Theme.divider, lineWidth: 1)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(t(.resetThresholds))
-                .hoverHighlight(5)
-            }
-        }
-    }
 
     // MARK: - About
 
@@ -6352,74 +3929,6 @@ struct PanelView: View {
         .background(Theme.chipBg, in: RoundedRectangle(cornerRadius: 8))
         .hoverHighlight(8)
         .padding(.top, 4)
-    }
-
-    /// Chip sized like the "timer size" one — for paired toggle settings.
-    private func bigToggleChip(_ label: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label)
-                .font(Theme.font(.caption))
-                .foregroundStyle(active ? Theme.textPrimary : Theme.textTertiary)
-                .padding(.horizontal, 9)
-                .frame(height: 28)
-                .background(
-                    active ? Theme.chipBg : .clear,
-                    in: RoundedRectangle(cornerRadius: 5)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .stroke(active ? Theme.controlStroke : Theme.divider, lineWidth: 1)
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverDim()
-    }
-
-    private func styleChip(_ label: String, compact: Bool) -> some View {
-        let active = timerCompact == compact
-        return Button {
-            timerCompact = compact
-        } label: {
-            Text(label)
-                .font(Theme.font(.caption))
-                .foregroundStyle(active ? Theme.textPrimary : Theme.textTertiary)
-                .padding(.horizontal, 9)
-                .frame(height: 28)
-                .background(
-                    active ? Theme.chipBg : .clear,
-                    in: RoundedRectangle(cornerRadius: 5)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .stroke(active ? Theme.controlStroke : Theme.divider, lineWidth: 1)
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// Mini display-format card: a live sample inside, the label as a tooltip.
-    private func displayStyleCard(_ raw: String, _ label: String) -> some View {
-        SettingChip(active: displayStyle == raw, action: { displayStyle = raw }) {
-            Group {
-                // visual digit height roughly equal across all three samples
-                switch raw {
-                case "text":
-                    Text("12:34")
-                        .font(Theme.mono(17, weight: .semibold))
-                        .monospacedDigit()
-                case "units":
-                    Text("12\(t(.unitMin)) 34\(t(.unitSec))")
-                        .font(Theme.mono(17, weight: .semibold))
-                        .monospacedDigit()
-                default:
-                    DotMatrixDisplay(text: "12:34", dimCount: 0, blinkOff: false, cell: 2.0)
-                }
-            }
-            .frame(height: 18)
-        }
-        .help(label)
     }
 
     /// Theme — three icons: auto (half circle), moon, sun.

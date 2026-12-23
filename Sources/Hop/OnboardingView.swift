@@ -8,9 +8,6 @@ import SwiftUI
 /// SPEC: docs/spec.md — "Onboarding".
 struct OnboardingView: View {
     let updater: UpdateChecker
-    /// The app's own shelves store, so a grid chosen here is the same grid the
-    /// panel shows a moment later.
-    @ObservedObject var shelves: AppShelvesController
     /// Hands the chosen theme to the app, windows included.
     var applyTheme: () -> Void = {}
     let finish: () -> Void
@@ -363,40 +360,17 @@ struct OnboardingView: View {
     /// sits beside its row. `scaleEffect` does not change the layout size, so the
     /// panel is laid out at its real 368pt and then cropped to the tile.
     private func modulePreview(_ key: String) -> some View {
-        // The panel's own width, unscaled: at 170pt the rows were a grey blur
-        // and said nothing about the module. "apps" is not a module key: the
-        // launcher exists as a shelf, so the preview asks the staged model for
-        // the one it made.
-        let drawn = key == Self.appsChoice
-            ? previewModel.appShelves.shelves.shelves.first.map { "apps:\($0.id.uuidString)" }
-            : key
-        return previewBody(drawn)
+        return previewBody(key)
             .frame(width: 368, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .allowsHitTesting(false)
     }
 
-    /// SPEC: docs/spec.md — "Onboarding", the module preview.
     @ViewBuilder
     private func previewBody(_ key: String?) -> some View {
         switch key {
-        case "prompter":
-            PrompterArt()
-        case "convert":
-            ConvertWindowView(preview: true).environmentObject(previewModel)
-        case "archive":
-            ArchiveWindowView(preview: true).environmentObject(previewModel)
-        case "ocr":
-            ScreenTextArt(lang: lang)
-        case "shot":
-            ShotArt()
-        case "annotate":
-            AnnotateArt(lang: lang)
         case "keyboard":
             KeyboardLockArt(lang: lang)
-        case "uninstall":
-            UninstallWindowView(uninstall: previewModel.uninstall, lang: lang, preview: true)
-                .environmentObject(previewModel)
         default:
             PanelView(previewModules: [key].compactMap { $0 })
                 .environmentObject(previewModel)
@@ -715,20 +689,11 @@ struct OnboardingView: View {
             UserDefaults.standard.set("row", forKey: "windowsLayout")
         }
         UserDefaults.standard.set(true, forKey: "onboardingDone")
-        let effects = FirstRun.wizardEffects(isReplay: isReplay, wantsApps: wantsApps,
-                                             hasAppsGrid: !shelves.shelves.shelves.isEmpty)
+        let effects = FirstRun.wizardEffects(isReplay: isReplay, wantsApps: false, hasAppsGrid: true)
         if effects.stampsDonationDate {
             UserDefaults.standard.set(DonationBanner.dueDateAfterWizard(now: Date()), forKey: DonationBanner.dueAtKey)
         }
         UserDefaults.standard.removeObject(forKey: SettingsKey.onboardingStep)
-        // Apps is the one choice that has nothing to switch on: the module only
-        // exists once a grid does, so saying yes here makes the first one.
-        if effects.addsAppsGrid {
-            PanelView.activateStoredModule(shelves.addShelf())
-        }
-        // Switching the monitor / tracker / to-dos off can empty their canonical
-        // spaces (space 2, space 3); drop any that ended up empty so the app
-        // never opens onto a blank tab.
         PanelView.dropEmptyOnboardingSpaces()
         // Mark EVERY "what's new" announcement as seen — the top-of-panel
         // banner exists for people who updated INTO a feature, and this user

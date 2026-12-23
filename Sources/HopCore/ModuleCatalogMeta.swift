@@ -3,25 +3,16 @@ import Foundation
 /// A permission a module can cost. Not a system type — the catalog is pure
 /// data and must not import the frameworks that enforce these.
 public enum ModulePermission: String, Codable, Equatable, Hashable, Sendable, CaseIterable {
-    /// Event taps and window moving: the window manager, the keyboard lock.
+    /// Event taps: the keyboard lock.
     case accessibility
-    /// Reading the pixels of the screen: capture and markup.
-    case screen
 }
 
-/// What a module costs and what an agent can do with it, as data. SPEC:
-/// docs/spec.md — "Modules", the catalog rows.
+/// What a module costs as data.
 public enum ModuleCatalogMeta {
 
-    /// The permissions a module cannot do its work without. Cost, not
-    /// activation: turning the module on is free, but its first real use
-    /// asks. A module absent from this table costs nothing.
+    /// The permissions a module cannot do its work without.
     public static let permissionNeeds: [String: Set<ModulePermission>] = [
-        "windows": [.accessibility],
         "keyboard": [.accessibility],
-        "ocr": [.screen],
-        "shot": [.screen],
-        "annotate": [.screen],
     ]
 
     /// The permission set of one module, empty when it costs nothing.

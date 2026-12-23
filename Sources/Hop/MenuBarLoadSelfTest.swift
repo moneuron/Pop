@@ -40,22 +40,20 @@ enum MenuBarLoadSelfTest {
         let model = AppModel(preview: true)
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.isVisible = false
-        defer { model.engine.reset(); NSStatusBar.system.removeStatusItem(item) }
+        defer { NSStatusBar.system.removeStatusItem(item) }
         let controller = StatusItemController(model: model, statusItem: item)
         controller.refreshButton()
         var results: [(name: String, cpu: Double, limit: Double)] = []
         results.append(("idle", cpuOverInterval(), 1))
 
         var config = MenuBarReadings()
-        config.enabled = Set(MenuBarMetric.allCases.filter { $0 != .timer && $0 != .tracker })
+        config.enabled = Set(MenuBarMetric.allCases)
         defaults.set(config.encoded, forKey: SettingsKey.menuBarReadings)
         defaults.set(false, forKey: SettingsKey.menuBarIconOnly)
-        model.engine.onFinish = nil
-        model.engine.start()
         controller.refreshButton()
         results.append(("all readings, panel closed", cpuOverInterval(), 2))
 
-        let host = NSHostingView(rootView: PanelView(initial: .spaceContaining("system"))
+        let host = NSHostingView(rootView: PanelView(initial: .firstSpace)
             .environmentObject(model).frame(width: 368))
         host.frame.size = host.fittingSize
         host.layoutSubtreeIfNeeded()

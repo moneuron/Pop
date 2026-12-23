@@ -1,14 +1,16 @@
 import AppKit
 import SwiftUI
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class SteadyFieldTests: XCTestCase {
+final class SteadyFieldTests {
     // WORKAROUND: XCTest crashes while releasing this AppKit fixture on macOS 27.
     private static var retainedFixtures: [AnyObject] = []
 
-    func testDurationPlaceholderAndValueKeepTheirRenderedRightEdgeInBothThemes() throws {
+    @Test func testDurationPlaceholderAndValueKeepTheirRenderedRightEdgeInBothThemes() throws {
         for dark in [false, true] {
             let draft = Draft()
             let host = NSHostingView(rootView: Editor(draft: draft, duration: true)
@@ -26,10 +28,10 @@ final class SteadyFieldTests: XCTestCase {
 
             func renderedRightEdge(_ name: String) throws -> Int {
                 host.layoutSubtreeIfNeeded()
-                let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
                 host.cacheDisplay(in: host.bounds, to: image)
                 if let directory = ProcessInfo.processInfo.environment["HOP_ISSUE_PROBE_ARTIFACT_DIR"] {
-                    try XCTUnwrap(image.representation(using: .png, properties: [:]))
+                    try #require(image.representation(using: .png, properties: [:]))
                         .write(to: URL(fileURLWithPath: directory).appendingPathComponent(name + ".png"))
                 }
                 var right: Int?
@@ -42,14 +44,14 @@ final class SteadyFieldTests: XCTestCase {
                         if difference > 0.3 { right = max(right ?? x, x) }
                     }
                 }
-                return try XCTUnwrap(right, "The field must render visible glyphs")
+                return try #require(right, "The field must render visible glyphs")
             }
             let theme = dark ? "dark" : "light"
             let placeholder = try renderedRightEdge("placeholder-\(theme)")
             draft.text = "0:00:00"
             pump()
             let value = try renderedRightEdge("value-\(theme)")
-            XCTAssertLessThanOrEqual(abs(placeholder - value), 1, "Placeholder and value must share the right edge")
+            #expect((abs(placeholder - value)) <= (1), "Placeholder and value must share the right edge")
         }
     }
 
@@ -72,7 +74,7 @@ final class SteadyFieldTests: XCTestCase {
         }
     }
 
-    func testOpeningFieldAllowsActivationAndHandlesKeyEvents() throws {
+    @Test func testOpeningFieldAllowsActivationAndHandlesKeyEvents() async throws {
         _ = NSApplication.shared
         let draft = Draft()
         let host = NSHostingView(rootView: Editor(draft: draft))
@@ -84,33 +86,32 @@ final class SteadyFieldTests: XCTestCase {
         window.orderFrontRegardless()
         Self.retainedFixtures.append(contentsOf: [draft as AnyObject, host, window])
         defer { window.orderOut(nil) }
-        pump()
+        await pumpAsync()
 
         draft.focused = true
-        pump()
-        let field = try XCTUnwrap(descendants(of: host).compactMap { $0 as? NSTextField }.first)
-        XCTAssertNotNil(field.currentEditor())
+        await pumpAsync()
+        let field = try #require(descendants(of: host).compactMap { $0 as? NSTextField }.first)
+        #expect((field.currentEditor()) != nil)
         let getter = Selector(("_preventsActivation"))
         if #available(macOS 27.0, *) {
             typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
-            XCTAssertTrue(window.responds(to: getter))
-            XCTAssertFalse(unsafeBitCast(window.method(for: getter), to: Getter.self)(window, getter),
-                           "Opening a field must release the nonactivating window tag")
+            #expect(window.responds(to: getter))
+            #expect(!(unsafeBitCast(window.method(for: getter), to: Getter.self)(window, getter)), "Opening a field must release the nonactivating window tag")
         }
-        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        let editor = try #require(field.currentEditor() as? NSTextView)
         for letter in "Draft" {
-            let event = try XCTUnwrap(NSEvent.keyEvent(
+            let event = try #require(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
                 windowNumber: window.windowNumber, context: nil,
                 characters: String(letter), charactersIgnoringModifiers: String(letter),
                 isARepeat: false, keyCode: 0))
             editor.keyDown(with: event)
-            pump()
+            await pumpAsync()
         }
-        XCTAssertEqual(draft.text, "Draft")
+        #expect(draft.text == "Draft")
     }
 
-    func testTypingKeepsProjectNameFieldFocused() {
+    @Test func testTypingKeepsProjectNameFieldFocused() async {
         let draft = Draft()
         let host = NSHostingView(rootView: Editor(draft: draft))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 40),
@@ -121,28 +122,29 @@ final class SteadyFieldTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
 
         draft.focused = true
-        pump()
+        await pumpAsync()
         guard let field = descendants(of: host).compactMap({ $0 as? NSTextField }).first else {
-            return XCTFail("SteadyField did not create a text field")
+            Issue.record("SteadyField did not create a text field")
+            return
         }
-        XCTAssertNotNil(field.currentEditor())
+        #expect((field.currentEditor()) != nil)
 
         for letter in "Project" {
             field.currentEditor()?.insertText(String(letter))
-            pump()
-            XCTAssertNotNil(field.currentEditor(), "Focus fell after typing \(letter)")
+            await pumpAsync()
+            #expect((field.currentEditor()) != nil, "Focus fell after typing \(letter)")
         }
-        XCTAssertEqual(draft.text, "Project")
+        #expect(draft.text == "Project")
 
         draft.focused = false
         host.layoutSubtreeIfNeeded()
         draft.focused = true
         host.layoutSubtreeIfNeeded()
-        pump()
-        XCTAssertNotNil(field.currentEditor(), "An obsolete focus request removed the caret")
+        await pumpAsync()
+        #expect((field.currentEditor()) != nil, "An obsolete focus request removed the caret")
     }
 
-    func testPointerExitFieldSharesFocusAndFinishesItsLastEdit() throws {
+    @Test func testPointerExitFieldSharesFocusAndFinishesItsLastEdit() async throws {
         _ = NSApplication.shared
         let draft = Draft()
         let host = NSHostingView(rootView: Editor(draft: draft, exitsOnPointerLeave: true))
@@ -153,20 +155,26 @@ final class SteadyFieldTests: XCTestCase {
         window.makeKeyAndOrderFront(nil)
         defer { window.orderOut(nil) }
         Self.retainedFixtures.append(contentsOf: [draft as AnyObject, host, window])
-        pump()
-        let field = try XCTUnwrap(descendants(of: host).compactMap { $0 as? NSTextField }.first)
+        await pumpAsync()
+        let field = try #require(descendants(of: host).compactMap { $0 as? NSTextField }.first)
         window.makeFirstResponder(field)
-        XCTAssertTrue(draft.focused)
+        #expect(draft.focused)
         field.currentEditor()?.insertText("75")
-        let event = try XCTUnwrap(NSEvent.enterExitEvent(
+        let event = try #require(NSEvent.enterExitEvent(
             with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0,
             trackingNumber: 0, userData: nil))
         field.mouseExited(with: event)
-        pump()
-        XCTAssertFalse(draft.focused)
-        XCTAssertNil(field.currentEditor())
-        XCTAssertEqual(draft.committed, "75")
+        await pumpAsync()
+        #expect(!(draft.focused))
+        #expect((field.currentEditor()) == nil)
+        #expect(draft.committed == "75")
+    }
+
+    private func pumpAsync() async {
+        for _ in 0..<4 {
+            try? await Task.sleep(nanoseconds: 15_000_000)
+        }
     }
 
     private func pump() {

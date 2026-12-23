@@ -9,6 +9,7 @@ enum Sounds {
     /// SPEC: docs/spec.md — "File converter": the checks convert real files, and a
     /// test run must not ping through the speakers of the Mac it runs on.
     static let underTest = NSClassFromString("XCTestCase") != nil
+        || ProcessInfo.processInfo.processName.hasSuffix("PackageTests")
 
     static var enabled: Bool {
         !underTest && (UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true)

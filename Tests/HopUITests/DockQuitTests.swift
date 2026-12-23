@@ -1,9 +1,31 @@
 import AppKit
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class DockQuitTests: XCTestCase {
+final class DockQuitTests {
+    private static var retainedFixtures: [AnyObject] = []
+
+    private final class ClosableWindow: NSWindow {
+        override func performClose(_ sender: Any?) {
+            if delegate?.windowShouldClose?(self) ?? true {
+                orderOut(nil)
+            }
+        }
+    }
+
+    private final class MinimizedWindow: NSWindow {
+        var stubbedMiniaturized = true
+        var closeRequested = false
+        override var isMiniaturized: Bool { stubbedMiniaturized }
+        override func performClose(_ sender: Any?) {
+            closeRequested = true
+            stubbedMiniaturized = false
+            orderOut(nil)
+        }
+    }
     private func event(reason: OSType? = nil,
                        eventID: AEEventID = AEEventID(kAEQuitApplication)) -> NSAppleEventDescriptor {
         let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass),
@@ -17,99 +39,108 @@ final class DockQuitTests: XCTestCase {
         return event
     }
 
-    func testDockQuitKeepsHopRunningEvenAfterItsLastWindowDisappears() {
+    @Test func testDockQuitKeepsHopRunningEvenAfterItsLastWindowDisappears() {
         let delegate = AppDelegate()
-        XCTAssertEqual(delegate.terminationReply(event: event(),
-            senderBundleIdentifier: "com.apple.dock"), .terminateCancel)
+        #expect(delegate.terminationReply(event: event(),
+            senderBundleIdentifier: "com.apple.dock") == .terminateCancel)
     }
 
-    func testRepeatedDockQuitStillKeepsHopRunning() {
+    @Test func testRepeatedDockQuitStillKeepsHopRunning() {
         let delegate = AppDelegate()
         for _ in 0..<3 {
-            XCTAssertEqual(delegate.terminationReply(event: event(),
-                senderBundleIdentifier: "com.apple.dock"), .terminateCancel)
+            #expect(delegate.terminationReply(event: event(),
+                senderBundleIdentifier: "com.apple.dock") == .terminateCancel)
         }
     }
 
-    func testSystemSessionTerminationFromDockStillWorks() {
+    @Test func testSystemSessionTerminationFromDockStillWorks() {
         let delegate = AppDelegate()
         for reason in [kAEQuitAll, kAEShutDown, kAERestart, kAEReallyLogOut] {
-            XCTAssertEqual(delegate.terminationReply(event: event(reason: OSType(reason)),
-                senderBundleIdentifier: "com.apple.dock"), .terminateNow)
+            #expect(delegate.terminationReply(event: event(reason: OSType(reason)),
+                senderBundleIdentifier: "com.apple.dock") == .terminateNow)
         }
     }
 
-    func testQuitFromOtherApplicationsStillWorks() {
+    @Test func testQuitFromOtherApplicationsStillWorks() {
         let delegate = AppDelegate()
         for sender in ["com.apple.loginwindow", "com.apple.finder", "com.antonshakirov.minimo"] {
-            XCTAssertEqual(delegate.terminationReply(event: event(),
-                senderBundleIdentifier: sender), .terminateNow)
+            #expect(delegate.terminationReply(event: event(),
+                senderBundleIdentifier: sender) == .terminateNow)
         }
     }
 
-    func testInternalQuitWithoutAppleEventStillWorks() {
-        XCTAssertEqual(AppDelegate().terminationReply(event: nil,
-            senderBundleIdentifier: nil), .terminateNow)
+    @Test func testInternalQuitWithoutAppleEventStillWorks() {
+        #expect(AppDelegate().terminationReply(event: nil,
+            senderBundleIdentifier: nil) == .terminateNow)
     }
 
-    func testNonQuitEventFromDockDoesNotChangeTermination() {
-        XCTAssertEqual(AppDelegate().terminationReply(event: event(eventID: AEEventID(kAEOpenApplication)),
-            senderBundleIdentifier: "com.apple.dock"), .terminateNow)
+    @Test func testNonQuitEventFromDockDoesNotChangeTermination() {
+        #expect(AppDelegate().terminationReply(event: event(eventID: AEEventID(kAEOpenApplication)),
+            senderBundleIdentifier: "com.apple.dock") == .terminateNow)
     }
 
-    func testDockQuitClosesVisibleWindow() {
+    @Test func testDockQuitClosesVisibleWindow() {
         let window = window()
         window.orderFront(nil)
-        defer { window.close() }
-        XCTAssertTrue(window.isVisible)
+        defer {
+            window.orderOut(nil)
+            Self.retainedFixtures.append(window)
+        }
+        #expect(window.isVisible)
         let reply = AppDelegate().terminationReply(event: event(),
             senderBundleIdentifier: "com.apple.dock", windows: [window])
-        XCTAssertEqual(reply, .terminateCancel)
-        XCTAssertFalse(window.isVisible)
+        #expect(reply == .terminateCancel)
+        #expect(!(window.isVisible))
     }
 
-    func testDockQuitClosesMinimizedWindow() {
-        let window = window()
-        window.orderFront(nil)
-        window.miniaturize(nil)
-        defer { window.close() }
-        let deadline = Date().addingTimeInterval(3)
-        while !window.isMiniaturized && Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    @Test func testDockQuitClosesMinimizedWindow() {
+        _ = NSApplication.shared
+        let window = MinimizedWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 100),
+                                     styleMask: [.titled, .closable, .miniaturizable],
+                                     backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer {
+            window.orderOut(nil)
+            Self.retainedFixtures.append(window)
         }
-        XCTAssertTrue(window.isMiniaturized)
-        XCTAssertEqual(AppDelegate().terminationReply(event: event(),
-            senderBundleIdentifier: "com.apple.dock", windows: [window]), .terminateCancel)
-        XCTAssertFalse(window.isVisible)
-        XCTAssertFalse(window.isMiniaturized)
+        #expect(window.isMiniaturized)
+        #expect(AppDelegate().terminationReply(event: event(),
+            senderBundleIdentifier: "com.apple.dock", windows: [window]) == .terminateCancel)
+        #expect(window.closeRequested)
+        #expect(!(window.isVisible))
+        #expect(!(window.isMiniaturized))
     }
 
-    func testDockQuitRespectsWindowCloseCancellation() {
+    @Test func testDockQuitRespectsWindowCloseCancellation() {
         let window = window()
         let veto = CloseVeto()
         window.delegate = veto
         window.orderFront(nil)
-        defer { window.close() }
-        XCTAssertTrue(window.isVisible)
-        XCTAssertEqual(AppDelegate().terminationReply(event: event(),
-            senderBundleIdentifier: "com.apple.dock", windows: [window]), .terminateCancel)
-        XCTAssertTrue(window.isVisible)
-        XCTAssertEqual(veto.requests, 1)
+        defer {
+            window.delegate = nil
+            window.orderOut(nil)
+            Self.retainedFixtures.append(contentsOf: [window, veto])
+        }
+        #expect(window.isVisible)
+        #expect(AppDelegate().terminationReply(event: event(),
+            senderBundleIdentifier: "com.apple.dock", windows: [window]) == .terminateCancel)
+        #expect(window.isVisible)
+        #expect(veto.requests == 1)
     }
 
-    func testSessionReasonAsParameterStillAllowsTermination() {
+    @Test func testSessionReasonAsParameterStillAllowsTermination() {
         let event = event()
         event.setParam(NSAppleEventDescriptor(typeCode: OSType(kAEShutDown)),
                        forKeyword: AEKeyword(kAEQuitReason))
-        XCTAssertEqual(AppDelegate().terminationReply(event: event,
-            senderBundleIdentifier: "com.apple.dock"), .terminateNow)
+        #expect(AppDelegate().terminationReply(event: event,
+            senderBundleIdentifier: "com.apple.dock") == .terminateNow)
     }
 
     private func window() -> NSWindow {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 100),
-                              styleMask: [.titled, .closable, .miniaturizable],
-                              backing: .buffered, defer: false)
+        let window = ClosableWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 100),
+                                    styleMask: [.titled, .closable, .miniaturizable],
+                                    backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         return window
     }
@@ -122,7 +153,7 @@ final class DockQuitTests: XCTestCase {
         }
     }
 
-    func testClosingLastWindowDoesNotTerminateHop() {
-        XCTAssertFalse(AppDelegate().applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
+    @Test func testClosingLastWindowDoesNotTerminateHop() {
+        #expect(!(AppDelegate().applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared)))
     }
 }

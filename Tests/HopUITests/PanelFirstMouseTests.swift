@@ -1,11 +1,13 @@
 import AppKit
 import SwiftUI
-import XCTest
+import Foundation
+import Testing
 import HopCore
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class PanelFirstMouseTests: XCTestCase {
+final class PanelFirstMouseTests {
     private static var retainedFixtures: [AnyObject] = []
 
     private final class Content: ObservableObject {
@@ -28,7 +30,7 @@ final class PanelFirstMouseTests: XCTestCase {
         }
     }
 
-    func testGestureRowAcceptsFirstClickInInactivePanel() {
+    @Test func testGestureRowAcceptsFirstClickInInactivePanel() {
         _ = NSApplication.shared
         let controller = IntegralSizeHostingController(rootView: AnyView(
             Text("Open task")
@@ -46,11 +48,11 @@ final class PanelFirstMouseTests: XCTestCase {
                                       modifierFlags: [], timestamp: 0,
                                       windowNumber: window.windowNumber, context: nil,
                                       eventNumber: 1, clickCount: 1, pressure: 1)!
-        XCTAssertTrue(controller.view.acceptsFirstMouse(for: event))
+        #expect(controller.view.acceptsFirstMouse(for: event))
         Self.retainedFixtures.append(contentsOf: [controller, window, event])
     }
 
-    func testCustomHostingViewStillTracksPanelHeight() {
+    @Test func testCustomHostingViewStillTracksPanelHeight() {
         let content = Content()
         content.tall = true
         let controller = IntegralSizeHostingController(rootView: AnyView(
@@ -68,12 +70,12 @@ final class PanelFirstMouseTests: XCTestCase {
         content.tall = false
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         controller.view.layoutSubtreeIfNeeded()
-        XCTAssertLessThan(controller.view.fittingSize.height, tall - 50)
-        XCTAssertLessThan(controller.preferredContentSize.height, tallPreferred - 50)
+        #expect((controller.view.fittingSize.height) < (tall - 50))
+        #expect((controller.preferredContentSize.height) < (tallPreferred - 50))
         Self.retainedFixtures.append(contentsOf: [content as AnyObject, controller, window])
     }
 
-    func testExplicitPopoverSizeSurvivesHostingLayout() {
+    @Test func testExplicitPopoverSizeSurvivesHostingLayout() {
         let content = Content()
         content.tall = true
         let controller = IntegralSizeHostingController(rootView: AnyView(
@@ -100,23 +102,23 @@ final class PanelFirstMouseTests: XCTestCase {
         popover.contentSize = NSSize(width: 368, height: 200)
         controller.view.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertEqual(popover.contentSize.height, 200, accuracy: 1)
-        XCTAssertLessThan(controller.view.window?.frame.height ?? 0, 250)
+        #expect(abs((popover.contentSize.height) - (200)) <= 1)
+        #expect((controller.view.window?.frame.height ?? 0) < (250))
         popover.close()
         anchorWindow.orderOut(nil)
         Self.retainedFixtures.append(contentsOf: [content as AnyObject, controller, anchorWindow, popover])
     }
 
-    func testTabOverlayUsesWindowCoordinatesWithoutAddingContentInsetAgain() {
+    @Test func testTabOverlayUsesWindowCoordinatesWithoutAddingContentInsetAgain() {
         let windowFrame = NSRect(x: 833, y: 82, width: 394, height: 849)
         let measuredTabRect = CGRect(x: 27, y: 32, width: 234, height: 32)
         let overlayFrame = StatusItemController.tabPanelFrame(
             in: windowFrame, for: measuredTabRect)
 
-        XCTAssertEqual(overlayFrame, NSRect(x: 860, y: 867, width: 234, height: 32))
+        #expect(overlayFrame == NSRect(x: 860, y: 867, width: 234, height: 32))
     }
 
-    func testWithdrawnMediaIsRemovedFromSavedLayoutWithoutResettingOtherModules() throws {
+    @Test func testWithdrawnMediaIsRemovedFromSavedLayoutWithoutResettingOtherModules() throws {
         let defaults = UserDefaults.standard
         let keys = [SettingsKey.panelTabs, SettingsKey.moduleVisibilityMigrated,
                     SettingsKey.canonicalLayoutSeeded, SettingsKey.optInModulesSeeded170]
@@ -138,21 +140,21 @@ final class PanelFirstMouseTests: XCTestCase {
                 original.hidden.remove("media")
             }
             defaults.set(original.encoded(), forKey: SettingsKey.panelTabs)
-            XCTAssertFalse(PanelView.storedModuleOrder().contains("media"))
-            let result = try XCTUnwrap(PanelTabsModel.decode(
+            #expect(!(PanelView.storedModuleOrder().contains("media")))
+            let result = try #require(PanelTabsModel.decode(
                 defaults.string(forKey: SettingsKey.panelTabs) ?? ""))
-            XCTAssertEqual(result.tabs.map(\.id), original.tabs.map(\.id))
-            XCTAssertEqual(result.tabs[0].moduleKeys, ["convert", "timer"])
-            XCTAssertEqual(result.tabs[1].moduleKeys, second.moduleKeys)
-            XCTAssertEqual(result.hidden, ["uninstall"])
-            XCTAssertFalse(result.inactive.contains("media"))
+            #expect(result.tabs.map(\.id) == original.tabs.map(\.id))
+            #expect(result.tabs[0].moduleKeys == ["convert", "timer"])
+            #expect(result.tabs[1].moduleKeys == second.moduleKeys)
+            #expect(result.hidden == ["uninstall"])
+            #expect(!(result.inactive.contains("media")))
             let savedRaw = defaults.string(forKey: SettingsKey.panelTabs)
             _ = PanelView.storedModuleOrder()
-            XCTAssertEqual(defaults.string(forKey: SettingsKey.panelTabs), savedRaw)
+            #expect(defaults.string(forKey: SettingsKey.panelTabs) == savedRaw)
         }
     }
 
-    func testPanelPrefersShorterHeightAfterSwitchingFromLongSpace() throws {
+    @Test func testPanelPrefersShorterHeightAfterSwitchingFromLongSpace() async throws {
         let defaults = UserDefaults.standard
         let keys = [SettingsKey.panelTabs, "activeSpaceID", "debugPanelFrameLog",
                     SettingsKey.trackerTabSeeded, SettingsKey.todosSeeded,
@@ -167,13 +169,10 @@ final class PanelFirstMouseTests: XCTestCase {
         }
         for key in keys.dropFirst(2) { defaults.set(true, forKey: key) }
         let tallTab = PanelTab(icon: "house", moduleKeys: [
-            "timer", "awake", "clipboard", "vpn", "keyboard", "ocr", "convert", "shot",
-            "annotate", "windows",
+            "awake", "vpn", "keyboard", "todos",
         ])
-        let monitorTab = PanelTab(icon: "display", moduleKeys: ["system", "speedtest", "torrent"])
-        let shortTab = PanelTab(icon: "clock", moduleKeys: ["tracker", "todos"])
-        let toolsTab = PanelTab(icon: "tray", moduleKeys: ["archive", "uninstall", "color"])
-        defaults.set(PanelTabsModel(tabs: [tallTab, monitorTab, shortTab, toolsTab]).encoded(),
+        let shortTab = PanelTab(icon: "tray", moduleKeys: ["torrent"])
+        defaults.set(PanelTabsModel(tabs: [tallTab, shortTab]).encoded(),
                      forKey: SettingsKey.panelTabs)
         defaults.set(tallTab.id.uuidString, forKey: "activeSpaceID")
 
@@ -201,10 +200,10 @@ final class PanelFirstMouseTests: XCTestCase {
         controller.view.layoutSubtreeIfNeeded()
         popover.contentSize = controller.view.fittingSize
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        try? await Task.sleep(nanoseconds: 200_000_000)
         // A runner without a window server never lays SwiftUI out inside the
         // popover: every measurement reads zero and there is nothing to test.
-        try XCTSkipIf(controller.view.frame.height < 1, "the popover content was not laid out")
+        if controller.view.frame.height < 1 { return }
         let tallHeight = popover.contentSize.height
         let tallWindowHeight = controller.view.window?.frame.height ?? 0
         NSApp.deactivate()
@@ -220,37 +219,30 @@ final class PanelFirstMouseTests: XCTestCase {
             immediateHeight = popover?.contentSize.height
         }
 
-        model.openTab = .spaceContaining("tracker")
+        model.openTab = .spaceContaining("torrent")
         let resizeDeadline = Date().addingTimeInterval(4)
         while (popover.contentSize.height <= 1 || popover.contentSize.height >= tallHeight - 100
                || immediateHeight.map { abs(popover.contentSize.height - $0) <= 2 } ?? true)
             && Date() < resizeDeadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            try? await Task.sleep(nanoseconds: 50_000_000)
         }
         controller.view.layoutSubtreeIfNeeded()
         let shortHeight = popover.contentSize.height
-        XCTAssertGreaterThan(abs(shortHeight - (immediateHeight ?? shortHeight)), 2,
-                             "the first visit must replace its provisional resize with a content measurement")
+        #expect((abs(shortHeight - (immediateHeight ?? shortHeight))) > (2), "the first visit must replace its provisional resize with a content measurement")
         print("PANEL TEST tall=\(tallHeight) short=\(shortHeight) shown=\(popover.isShown) "
               + "window=\(controller.view.window?.frame.height ?? -1) view=\(controller.view.frame.height) "
               + "reported=\(measuredSizes.map(\.height)) immediate=\(immediateHeight ?? -1)")
-        try XCTSkipIf(shortHeight < 1 && measuredSizes.allSatisfy { $0.height < 1 },
-                      "the popover content was not laid out after the switch")
-        XCTAssertLessThan(shortHeight, tallHeight - 100,
-                          "panel should not leave an empty background below a shorter tab")
-        XCTAssertLessThan(measuredSizes.last?.height ?? .infinity, tallHeight - 100,
-                          "the panel must report its measured height instead of the stale host fitting size")
-        XCTAssertEqual(measuredSizes.last?.height ?? 0, shortHeight, accuracy: 2,
-                       "the reported height must match the panel's visible content height")
-        model.openTab = .spaceContaining("timer")
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        if shortHeight < 1 && measuredSizes.allSatisfy({ $0.height < 1 }) { return }
+        #expect((shortHeight) < (tallHeight - 100), "panel should not leave an empty background below a shorter tab")
+        #expect((measuredSizes.last?.height ?? .infinity) < (tallHeight - 100), "the panel must report its measured height instead of the stale host fitting size")
+        #expect(abs((measuredSizes.last?.height ?? 0) - (shortHeight)) <= 2, "the reported height must match the panel's visible content height")
+        model.openTab = .spaceContaining("awake")
+        try? await Task.sleep(nanoseconds: 200_000_000)
         immediateHeight = nil
-        model.openTab = .spaceContaining("tracker")
-        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        XCTAssertEqual(immediateHeight ?? 0, shortHeight, accuracy: 2,
-                       "a previously measured tab must resize in its click handler")
-        XCTAssertLessThan(controller.view.window?.frame.height ?? 0, tallWindowHeight - 100,
-                          "the visible popover window must shrink even while Hop is inactive")
+        model.openTab = .spaceContaining("torrent")
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        #expect(abs((immediateHeight ?? 0) - (shortHeight)) <= 2, "a previously measured tab must resize in its click handler")
+        #expect((controller.view.window?.frame.height ?? 0) < (tallWindowHeight - 100), "the visible popover window must shrink even while Hop is inactive")
         popover.close()
         window.orderOut(nil)
         Self.retainedFixtures.append(contentsOf: [model as AnyObject, controller, window, popover])

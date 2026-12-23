@@ -1,18 +1,24 @@
 import AppKit
 import HopCore
 import SwiftUI
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class NumericFieldTests: XCTestCase {
+final class NumericFieldTests {
     private static var retainedFixtures: [AnyObject] = []
     private var windows: [NSWindow] = []
 
-    override func tearDown() {
-        for window in windows { window.orderOut(nil) }
+    deinit {
+        let toClose = windows
         windows.removeAll()
-        super.tearDown()
+        if !toClose.isEmpty {
+            DispatchQueue.main.async {
+                for window in toClose { window.orderOut(nil) }
+            }
+        }
     }
 
     private final class Values: ObservableObject {
@@ -36,41 +42,41 @@ final class NumericFieldTests: XCTestCase {
         }
     }
 
-    func testTenVisibleRowsSurviveMovingToTheStorageField() throws {
+    @Test func testTenVisibleRowsSurviveMovingToTheStorageField() throws {
         let (values, window, fields) = try fixture()
-        let visible = try XCTUnwrap(fields.first { $0.stringValue == "3" })
-        let storage = try XCTUnwrap(fields.first { $0.stringValue == "100" })
+        let visible = try #require(fields.first { $0.stringValue == "3" })
+        let storage = try #require(fields.first { $0.stringValue == "100" })
         window.makeFirstResponder(visible)
-        let editor = try XCTUnwrap(visible.currentEditor())
+        let editor = try #require(visible.currentEditor())
         editor.selectAll(nil)
         editor.insertText("10")
         pump()
         window.makeFirstResponder(storage)
         pump()
-        XCTAssertEqual(values.visible, 10)
-        XCTAssertEqual(visible.stringValue, "10")
-        XCTAssertEqual(values.stored, 100)
+        #expect(values.visible == 10)
+        #expect(visible.stringValue == "10")
+        #expect(values.stored == 100)
     }
 
-    func testImmediateFocusTransferStillCommitsTheTypedNumber() throws {
+    @Test func testImmediateFocusTransferStillCommitsTheTypedNumber() throws {
         let (values, window, fields) = try fixture()
-        let storage = try XCTUnwrap(fields.first { $0.stringValue == "100" })
-        let visible = try XCTUnwrap(fields.first { $0.stringValue == "3" })
+        let storage = try #require(fields.first { $0.stringValue == "100" })
+        let visible = try #require(fields.first { $0.stringValue == "3" })
         window.makeFirstResponder(storage)
-        let editor = try XCTUnwrap(storage.currentEditor())
+        let editor = try #require(storage.currentEditor())
         editor.selectAll(nil)
         editor.insertText("2")
         window.makeFirstResponder(visible)
         pump()
-        XCTAssertEqual(values.stored, 5)
-        XCTAssertEqual(storage.stringValue, "5")
-        XCTAssertNotNil(visible.currentEditor(), "An old field reclaimed the caret")
+        #expect(values.stored == 5)
+        #expect(storage.stringValue == "5")
+        #expect((visible.currentEditor()) != nil, "An old field reclaimed the caret")
     }
 
-    func testRapidReturnDoesNotLetAnOldBlurClearTheCaret() throws {
+    @Test func testRapidReturnDoesNotLetAnOldBlurClearTheCaret() throws {
         let (_, window, fields) = try fixture()
-        let storage = try XCTUnwrap(fields.first { $0.stringValue == "100" })
-        let visible = try XCTUnwrap(fields.first { $0.stringValue == "3" })
+        let storage = try #require(fields.first { $0.stringValue == "100" })
+        let visible = try #require(fields.first { $0.stringValue == "3" })
         window.makeFirstResponder(visible)
         visible.currentEditor()?.insertText("9")
         pump()
@@ -78,60 +84,60 @@ final class NumericFieldTests: XCTestCase {
         storage.currentEditor()?.insertText("8")
         window.makeFirstResponder(visible)
         pump()
-        XCTAssertNotNil(visible.currentEditor())
+        #expect((visible.currentEditor()) != nil)
     }
 
-    func testRateLimitSurvivesImmediateFocusTransfer() throws {
+    @Test func testRateLimitSurvivesImmediateFocusTransfer() throws {
         let (values, window, fields) = try fixture()
-        let rate = try XCTUnwrap(fields.first { $0.stringValue == "1234" })
-        let visible = try XCTUnwrap(fields.first { $0.stringValue == "3" })
+        let rate = try #require(fields.first { $0.stringValue == "1234" })
+        let visible = try #require(fields.first { $0.stringValue == "3" })
         window.makeFirstResponder(rate)
         rate.currentEditor()?.selectAll(nil)
         rate.currentEditor()?.insertText("500")
         window.makeFirstResponder(visible)
         pump()
-        XCTAssertEqual(values.rate, 500)
-        XCTAssertEqual(rate.stringValue, "500")
-        XCTAssertNotNil(visible.currentEditor())
+        #expect(values.rate == 500)
+        #expect(rate.stringValue == "500")
+        #expect((visible.currentEditor()) != nil)
     }
 
-    func testSliderNumberClampsBeforeMovingToAnotherField() throws {
+    @Test func testSliderNumberClampsBeforeMovingToAnotherField() throws {
         let (values, window, fields) = try fixture()
-        let slider = try XCTUnwrap(fields.first { $0.stringValue == "20" })
-        let visible = try XCTUnwrap(fields.first { $0.stringValue == "3" })
+        let slider = try #require(fields.first { $0.stringValue == "20" })
+        let visible = try #require(fields.first { $0.stringValue == "3" })
         window.makeFirstResponder(slider)
         slider.currentEditor()?.selectAll(nil)
         slider.currentEditor()?.insertText("1")
         window.makeFirstResponder(visible)
         pump()
-        XCTAssertEqual(values.slider, 10)
-        XCTAssertEqual(slider.stringValue, "10")
-        XCTAssertNotNil(visible.currentEditor())
+        #expect(values.slider == 10)
+        #expect(slider.stringValue == "10")
+        #expect((visible.currentEditor()) != nil)
     }
 
-    func testUnitChangesOnlyReformatTheStoredRate() throws {
+    @Test func testUnitChangesOnlyReformatTheStoredRate() throws {
         let (values, window, fields) = try fixture()
-        let rate = try XCTUnwrap(fields.first { $0.stringValue == "1234" })
-        let visible = try XCTUnwrap(fields.first { $0.stringValue == "3" })
+        let rate = try #require(fields.first { $0.stringValue == "1234" })
+        let visible = try #require(fields.first { $0.stringValue == "3" })
         window.makeFirstResponder(rate)
         values.unit = .mb
         pump()
         window.makeFirstResponder(visible)
         pump()
-        XCTAssertEqual(values.rate, 1234)
-        XCTAssertEqual(rate.stringValue, "1.2")
+        #expect(values.rate == 1234)
+        #expect(rate.stringValue == "1.2")
     }
 
-    func testFocusingAnUntouchedLegacyValueDoesNotRewriteIt() throws {
+    @Test func testFocusingAnUntouchedLegacyValueDoesNotRewriteIt() throws {
         let (values, window, fields) = try fixture()
-        let storage = try XCTUnwrap(fields.first { $0.stringValue == "100" })
-        let visible = try XCTUnwrap(fields.first { $0.stringValue == "3" })
+        let storage = try #require(fields.first { $0.stringValue == "100" })
+        let visible = try #require(fields.first { $0.stringValue == "3" })
         values.stored = 0
         pump()
         window.makeFirstResponder(storage)
         window.makeFirstResponder(visible)
         pump()
-        XCTAssertEqual(values.stored, 0)
+        #expect(values.stored == 0)
     }
 
     private func fixture() throws -> (Values, NSWindow, [NSTextField]) {

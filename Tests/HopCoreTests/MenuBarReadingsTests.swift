@@ -1,49 +1,51 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
-final class MenuBarReadingsTests: XCTestCase {
-    func testDefaultsKeepNewReadingsOff() {
+@Suite(.serialized)
+final class MenuBarReadingsTests {
+    @Test func testDefaultsKeepNewReadingsOff() {
         let settings = MenuBarReadings.decode("")
-        XCTAssertTrue(settings.enabled.isEmpty)
-        XCTAssertEqual(settings.order, MenuBarMetric.allCases)
-        XCTAssertEqual(settings.layout, .rotating)
+        #expect(settings.enabled.isEmpty)
+        #expect(settings.order == MenuBarMetric.allCases)
+        #expect(settings.layout == .rotating)
     }
 
-    func testPersistenceAndOrderSurviveReload() {
+    @Test func testPersistenceAndOrderSurviveReload() {
         var settings = MenuBarReadings()
-        settings.enabled = [.disk, .memory]
-        settings.move(.disk, by: -1)
+        settings.enabled = [.vpn, .torrents]
+        settings.move(.vpn, by: -1)
         settings.layout = .together
         settings.detailed = true
-        XCTAssertEqual(MenuBarReadings.decode(settings.encoded), settings)
+        #expect(MenuBarReadings.decode(settings.encoded) == settings)
     }
 
-    func testUnknownAndDuplicateEntriesDoNotLoseKnownPreferences() {
-        let settings = MenuBarReadings.decode("{\"order\":[\"disk\",\"future\",\"disk\"],\"enabled\":[\"disk\",\"future\"],\"layout\":\"future\"}")
-        XCTAssertEqual(settings.order.first, .disk)
-        XCTAssertEqual(Set(settings.order).count, MenuBarMetric.allCases.count)
-        XCTAssertEqual(settings.enabled, [.disk])
-        XCTAssertEqual(settings.layout, .rotating)
+    @Test func testUnknownAndDuplicateEntriesDoNotLoseKnownPreferences() {
+        let settings = MenuBarReadings.decode("{\"order\":[\"vpn\",\"future\",\"vpn\"],\"enabled\":[\"vpn\",\"future\"],\"layout\":\"future\"}")
+        #expect(settings.order.first == .vpn)
+        #expect(Set(settings.order).count == MenuBarMetric.allCases.count)
+        #expect(settings.enabled == [.vpn])
+        #expect(settings.layout == .rotating)
     }
 
-    func testMoveAtEdgesIsSafeAndCorruptStorageUsesDefaults() {
+    @Test func testMoveAtEdgesIsSafeAndCorruptStorageUsesDefaults() {
         var settings = MenuBarReadings()
-        settings.move(.timer, by: -1)
-        XCTAssertEqual(settings.order.first, .timer)
-        XCTAssertEqual(MenuBarReadings.decode("not json"), MenuBarReadings())
+        settings.move(.awake, by: -1)
+        #expect(settings.order.first == .awake)
+        #expect(MenuBarReadings.decode("not json") == MenuBarReadings())
     }
 
-    func testModuleFilteringAndLegacyClockPreferences() {
+    @Test func testModuleFiltering() {
         var settings = MenuBarReadings()
-        settings.enabled = [.disk, .vpn, .awake]
-        XCTAssertEqual(settings.visible(inactive: ["system", "vpn"], timer: true, tracker: false), [.timer, .awake])
-        XCTAssertEqual(settings.visible(inactive: [], timer: false, tracker: true), [.tracker, .disk, .awake, .vpn])
+        settings.enabled = [.vpn, .awake, .torrents]
+        #expect(settings.visible(inactive: ["vpn"]) == [.awake, .torrents])
+        #expect(settings.visible(inactive: []) == [.awake, .vpn, .torrents])
     }
 
-    func testWideRowsRotateWithoutDroppingSelectedReadings() {
+    @Test func testWideRowsRotateWithoutDroppingSelectedReadings() {
         var settings = MenuBarReadings()
         settings.layout = .together
-        XCTAssertFalse(settings.rotates(texts: ["CPU 24%", "128.0 GB"]))
-        XCTAssertTrue(settings.rotates(texts: Array(repeating: "CPU 24%", count: 12)))
+        #expect(!(settings.rotates(texts: ["30m", "✓"])))
+        #expect(settings.rotates(texts: Array(repeating: "awake 30m", count: 12)))
     }
 }

@@ -140,7 +140,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private var clockCancellable: AnyCancellable?
     /// Redraws the icon when the menu bar's appearance changes under it.
     private var appearanceObserver: NSKeyValueObservation?
-    private var statsCancellable: AnyCancellable?
     /// Runs only across a handover between two clocks sharing the bar.
     private var fadeTicker: Timer?
     private var readingTicker: Timer?
@@ -210,10 +209,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         vpnCancellable = model.vpn.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.setNeedsRefresh() }
-        // the monitor's red zone is refreshed by the background stats tick
-        statsCancellable = model.stats.objectWillChange
-            .receive(on: RunLoop.main)
-            .sink { [weak self] in self?.setNeedsRefresh() }
         NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -223,7 +218,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             }
         }
         model.closePanel = { [weak self] in self?.closePopover() }
-        model.pasteIntoPreviousApp = { [weak self] in self?.pasteIntoPreviousApp() }
         model.reopenPanel = { [weak self] screen in
             guard let self, !self.popover.isShown else { return }
             self.togglePopover(opening: screen)
@@ -375,8 +369,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     /// A clock with something to say in the bar. The tracked task carries its
     /// identity, so its figure survives the task being stopped.
     private enum BarSlot: Equatable {
-        case engine
-        case tracker(UUID)
         case metric(MenuBarMetric)
     }
 
@@ -669,9 +661,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         PanelFrameLog.write("screen", "panel=\(String(describing: model.panelScreenVisibleHeight)) main=\(String(describing: NSScreen.main?.visibleFrame.height))")
         model.setPanelVisible(true, surface: "popover") // before the size is measured
         model.activity.note() // opening the panel is active use
-        // opening the panel acknowledges a finished timer: the bar bell and the
-        // digits stop blinking and settle steady (the state stays finished).
-        model.engine.acknowledgeFinish()
 
         // the app that was frontmost before the icon click: we give focus back
         // to it so system dictation/paste go there, not into the panel
@@ -853,13 +842,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         // system menu uses capitalized items: lowercase here reads as
         // a mistake, not a style (the signature lowercase lives inside the panel)
 
-        // everything "dynamic" can be stopped right from the menu: a running
-        // timer/stopwatch and keep-awake — without opening the panel
-        let engineState = model.engine.state
-        if engineState == .running || engineState == .paused {
-            let key: L10nKey = model.engine.isStopwatch ? .menuStopStopwatch : .menuStopTimer
-            menu.addItem(item(L10n.t(key, lang).capitalizedFirst, #selector(menuStopEngine)))
-        }
         if model.keepAwake.isActive {
             menu.addItem(item(L10n.t(.menuDisableAwake, lang).capitalizedFirst, #selector(menuDisableAwake)))
         }
@@ -889,7 +871,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         return item
     }
 
-    @objc private func menuOpenPanel() { togglePopover(opening: .spaceContaining("timer")) }
+    @objc private func menuOpenPanel() { togglePopover(opening: .firstSpace) }
     @objc private func menuOpenSettings() { model.openSettingsWindow?() }
     @objc private func menuOpenGuide() { openSettings(at: .guide) }
     @objc private func menuOpenAbout() { openSettings(at: .about) }
@@ -905,7 +887,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         model.openSettingsWindow?()
     }
     @objc private func menuQuit() { model.requestQuit?() }
-    @objc private func menuStopEngine() { model.engine.reset() }
     @objc private func menuDisableAwake() { model.keepAwake.deactivate() }
 
     // MARK: - Label
@@ -989,54 +970,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         }
         // SPEC: docs/spec.md — "A module that is off is off everywhere".
         let off = ModuleActivation.inactiveModules()
-        let timerOn = !off.contains("timer")
-
-        let engine = model.engine
-        let state = engine.state
-        let finished = state == .finished && timerOn
-        // the bell blinks only while the finish is unacknowledged; once the
-        // panel is opened it settles to the steady lit bell (calm-down).
-        let bellOn = !engine.isFinishBlinking
-            || Int(engine.heartbeat.timeIntervalSinceReferenceDate * 2) % 2 == 0
-        let bell = bellOn ? "bell.fill" : "bell"
-
-        let showCountdown = UserDefaults.standard
-            .object(forKey: SettingsKey.showMenuBarCountdown) as? Bool ?? true
-        // engine → the single running/paused/idle slot; the digits, when shown,
-        // carry the running value so the green wedge would only duplicate them
-        let engineSlot: IconState.Engine = {
-            guard timerOn else { return .idle }
-            switch state {
-            case .running: return .running
-            case .paused: return .paused
-            case .idle, .finished: return .idle
-            }
-        }()
-        let engineTimeInTitle = timerOn && showCountdown && (state == .running || state == .paused)
-
-        let tracking = model.tracker.isTracking && !off.contains("tracker")
-        // the task's ticking "today" figure is in the TITLE whenever it is opted
-        // in: a countdown beside it no longer takes the slot away, the two share
-        // it in turns, so the badge stays out of the way either way
-        let taskTimeInTitle = tracking
-            && UserDefaults.standard.bool(forKey: SettingsKey.trackerTimeInBar)
-
-        // steady "!" — the monitor red zone (opt-in). debugRedBadgeAlways forces
-        // it on for polishing: defaults write com.antonshakirov.minimo debugRedBadgeAlways -bool true
-        let alertSteady = (UserDefaults.standard.bool(forKey: SettingsKey.menuBarRedAlert)
-            && model.stats.redZone
-            && !off.contains("system"))
-            || UserDefaults.standard.bool(forKey: "debugRedBadgeAlways")
-        // blinking "!" — a task left running past 8h (the same episode logic as
-        // the panel banner: respects THIS run's acknowledgment, stored by the
-        // panel under this same UserDefaults key)
-        let ackRaw = UserDefaults.standard.double(forKey: "trackerOverrunAckStart")
-        let ack = ackRaw == 0 ? nil : Date(timeIntervalSinceReferenceDate: ackRaw)
-        let alertBlinking = tracking && TrackerOverrun.isBannerVisible(
-            activeStart: model.tracker.engine.activeIntervalStart,
-            now: model.tracker.heartbeat, acknowledged: ack)
-        // 1s-on / 1s-off blink driven by the tracker's per-second heartbeat
-        let blinkOn = Int(model.tracker.heartbeat.timeIntervalSinceReferenceDate) % 2 == 0
 
         let transfer = off.contains("torrent") ? (down: false, up: false)
             : model.torrent.menuBarTransfer
@@ -1044,32 +977,23 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         let colored = UserDefaults.standard
             .object(forKey: SettingsKey.coloredIndicators) as? Bool ?? true
 
-        // A reminder that fired while nobody was looking. Unlike every other
-        // badge this one has an off switch — it reports a user event rather than
-        // an app state, so it belongs to the reminder signal settings.
         let reminderUnseen = model.todos.list.hasUnseenFiring
             && UserDefaults.standard.bool(forKey: SettingsKey.todoRemindMark)
             && !off.contains("todos")
 
-        // The tunnel's own mark, which can be switched off: a VPN somebody
-        // else's app holds up is not necessarily something the user wants
-        // reported. A HIDDEN module carries its mark away with it — the badge
-        // is the module's voice in the menu bar, and a module that is not on
-        // any space has no business talking. Hiding does not touch the switch,
-        // so bringing the module back brings the mark back with it.
         let vpnMark = UserDefaults.standard.bool(forKey: SettingsKey.vpnMenuBarMark)
             && !off.contains("vpn")
 
         let composition = IconBadges.compose(IconState(
-            engine: engineSlot,
-            engineTimeInTitle: engineTimeInTitle,
-            tracking: tracking,
-            taskTimeInTitle: taskTimeInTitle,
+            engine: .idle,
+            engineTimeInTitle: false,
+            tracking: false,
+            taskTimeInTitle: false,
             noSleep: model.keepAwake.isActive && !off.contains("awake"),
             lid: model.keepAwake.lidShown && !off.contains("awake"),
-            alertSteady: alertSteady,
-            alertBlinking: alertBlinking,
-            blinkOn: blinkOn,
+            alertSteady: false,
+            alertBlinking: false,
+            blinkOn: false,
             reminderUnseen: reminderUnseen,
             outputMix: false,
             inputMix: false,
@@ -1079,41 +1003,18 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             colored: colored
         ))
 
-        // A locked keyboard REPLACES the star with a keyboard glyph: the keys
-        // doing nothing needs an unmistakable explanation in the menu bar, and
-        // a corner dot would be too quiet for a state that stops the whole
-        // keyboard. It outranks the finished bell — the timer can wait, a
-        // locked keyboard cannot.
         let keyboardLocked = model.keyboardLock.isLocked
-        // The BUTTON's own appearance, not the app's: the menu bar can be dark
-        // while the app is light — over a full-screen window, or the moment the
-        // system switches — and a decorated icon is a bitmap with its colour
-        // baked in. Reading NSApp meant the icon kept the colour of whatever
-        // the bar looked like when it was last drawn, and went invisible on the
-        // other one. The countdown next to it never had the problem: AppKit
-        // colours a title itself.
         let barIsDark = button.effectiveAppearance
             .bestMatch(from: [.darkAqua, .aqua]) != .aqua
-        // template fast path ONLY when the calm star carries no decoration at all
         let base: MenuBarIcon.Base?
         if keyboardLocked {
             base = .symbol("keyboard.fill")
         } else if !composition.isEmpty {
-            base = finished ? .symbol(bell) : .dial
-        } else if finished {
-            base = .symbol(bell)
+            base = .dial
         } else {
             base = nil
         }
 
-        // Every clock that has something to say. The engine's countdown and the
-        // tracked task's running total used to compete for the one slot, and
-        // the countdown always won, so a task tracked under a running timer was
-        // invisible in the bar. They take turns now. While the panel is open
-        // the SET of readings is whatever it was when the panel opened: a clock
-        // started from the panel must not surface mid-session, and one stopped
-        // from the panel must not disappear and leave its padded space empty.
-        // The figures themselves stay live.
         let slots = frozenSlots ?? currentSlots()
         let readings = slots.map(reading(for:))
         let config = frozenReadingLayout ?? readingSettings
@@ -1125,11 +1026,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         readingWidth = min(MenuBarReading.maximumReadingWidth, width + (readings.count > 1 && rotating ? 22 : 8))
         let tooltip = slots.map { slot in
             switch slot {
-            case .engine: return MenuBarReading.title(.timer, lang: L10n.current) + ": " + reading(for: slot).value
-            case .tracker: return MenuBarReading.title(.tracker, lang: L10n.current) + ": " + reading(for: slot).value
             case .metric(let metric):
-                return MenuBarReading.live(metric, model: model, detailed: false, lang: L10n.current,
-                    temperatureUnit: UserDefaults.standard.string(forKey: "tempUnit") ?? "auto").tooltip(lang: L10n.current)
+                return MenuBarReading.live(metric, model: model, detailed: false, lang: L10n.current).tooltip(lang: L10n.current)
             }
         }.joined(separator: "\n")
 
@@ -1183,8 +1081,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         // Under a menu-bar manager that re-parents the item (Ice) that never
         // settled. SPEC: docs/spec.md — "What a running clock costs".
         let iconWidth = look.iconOnly ? MenuBarIcon.canvasSize.width : MenuBarIcon.canvasSize(for: look.composition).width
-        let leadingGap = !look.title.isEmpty && (look.composition.inputMix || look.composition.outputMix)
-            ? MenuBarReading.mixerLeadingGap : 0
+        let leadingGap: CGFloat = 0
         let baseWidth = frozenReadingWidth ?? contentWidth(for: look)
         let desiredWidth = baseWidth + (shownAccessory?.frame.width ?? 0)
         guard look != lastLook || button.image == nil || abs(statusItem.length - desiredWidth) > 0.5 else { return }
@@ -1256,55 +1153,21 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         if look.title.isEmpty {
             return NSStatusBar.system.thickness + iconWidth - MenuBarIcon.canvasSize.width
         }
-        let gap = look.composition.inputMix || look.composition.outputMix ? MenuBarReading.mixerLeadingGap : 0
+        let gap: CGFloat = 0
         return iconWidth + 12 + readingWidth + gap
     }
 
-    /// The clocks with something to say right now.
     private func currentSlots() -> [BarSlot] {
         let off = ModuleActivation.inactiveModules()
-        let showCountdown = UserDefaults.standard.object(forKey: SettingsKey.showMenuBarCountdown) as? Bool ?? true
-        let running = model.engine.state == .running || model.engine.state == .paused
-        let metrics = readingSettings.visible(inactive: off,
-            timer: showCountdown && running,
-            tracker: model.tracker.isTracking && UserDefaults.standard.bool(forKey: SettingsKey.trackerTimeInBar))
-        let slots: [BarSlot] = metrics.compactMap { metric in
-            switch metric {
-            case .timer: return .engine
-            case .tracker: return model.tracker.engine.activeTaskID.map(BarSlot.tracker)
-            default: return .metric(metric)
-            }
-        }
-        return slots
+        let metrics = readingSettings.visible(inactive: off)
+        return metrics.map { .metric($0) }
     }
 
-    /// What a slot reads at this instant. A stopped timer shows what it is set
-    /// to, a stopped task the total it reached — never a blank.
     private func reading(for slot: BarSlot) -> (symbol: String, text: String, value: String) {
-        func clockText(_ metric: MenuBarMetric, value: String) -> String {
-            let detailed = (frozenReadingLayout ?? readingSettings).detailed
-            return MenuBarReading(metric: metric, value: value,
-                label: detailed ? MenuBarReading.title(metric, lang: L10n.current) : "").text
-        }
         switch slot {
-        case .engine:
-            let engine = model.engine
-            let running = engine.state == .running || engine.state == .paused
-            let value: TimeInterval
-            if engine.isStopwatch {
-                value = engine.elapsed
-            } else {
-                value = running ? engine.remaining : engine.duration
-            }
-            let text = TimeFormatting.short(value)
-            return (engine.isStopwatch ? "stopwatch" : "timer", clockText(.timer, value: text), text)
-        case .tracker(let id):
-            let text = TimeFormatting.short(model.tracker.engine.today(taskID: id))
-            return ("record.circle", clockText(.tracker, value: text), text)
         case .metric(let metric):
             let config = frozenReadingLayout ?? readingSettings
-            let reading = MenuBarReading.live(metric, model: model, detailed: config.detailed,
-                lang: L10n.current, temperatureUnit: UserDefaults.standard.string(forKey: "tempUnit") ?? "auto")
+            let reading = MenuBarReading.live(metric, model: model, detailed: config.detailed, lang: L10n.current)
             return (reading.symbol, reading.text, reading.value)
         }
     }

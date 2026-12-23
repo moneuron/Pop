@@ -1,90 +1,80 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
 /// What the panel owes the user about accessibility, and what the watchdog does
 /// under a live keyboard lock.
-final class AccessibilityAlertTests: XCTestCase {
+@Suite(.serialized)
+final class AccessibilityAlertTests {
 
     // MARK: - The alert
 
-    func testNothingIsOwedWhileThePermissionWorks() {
-        XCTAssertEqual(
-            AccessibilityVerdict.alert(granted: true, wasGrantedBefore: true,
-                                       suppressionProven: true),
-            .none)
+    @Test func testNothingIsOwedWhileThePermissionWorks() {
+        #expect(AccessibilityVerdict.alert(granted: true, wasGrantedBefore: true,
+                                       suppressionProven: true) == .none)
     }
 
-    func testAPermissionNeverGivenIsMissing() {
-        XCTAssertEqual(
-            AccessibilityVerdict.alert(granted: false, wasGrantedBefore: false,
-                                       suppressionProven: nil),
-            .missing)
+    @Test func testAPermissionNeverGivenIsMissing() {
+        #expect(AccessibilityVerdict.alert(granted: false, wasGrantedBefore: false,
+                                       suppressionProven: nil) == .missing)
     }
 
-    func testAPermissionThatUsedToWorkIsLost() {
-        XCTAssertEqual(
-            AccessibilityVerdict.alert(granted: false, wasGrantedBefore: true,
-                                       suppressionProven: nil),
-            .lost)
+    @Test func testAPermissionThatUsedToWorkIsLost() {
+        #expect(AccessibilityVerdict.alert(granted: false, wasGrantedBefore: true,
+                                       suppressionProven: nil) == .lost)
     }
 
-    func testATrustedProcessThatSuppressesNothingIsStale() {
-        XCTAssertEqual(
-            AccessibilityVerdict.alert(granted: true, wasGrantedBefore: true,
-                                       suppressionProven: false),
-            .stale)
+    @Test func testATrustedProcessThatSuppressesNothingIsStale() {
+        #expect(AccessibilityVerdict.alert(granted: true, wasGrantedBefore: true,
+                                       suppressionProven: false) == .stale)
     }
 
-    func testAnUnmeasuredPermissionIsNotCalledStale() {
-        XCTAssertEqual(
-            AccessibilityVerdict.alert(granted: true, wasGrantedBefore: false,
-                                       suppressionProven: nil),
-            .none)
+    @Test func testAnUnmeasuredPermissionIsNotCalledStale() {
+        #expect(AccessibilityVerdict.alert(granted: true, wasGrantedBefore: false,
+                                       suppressionProven: nil) == .none)
     }
 
-    func testARefusalOutranksAnOldMeasurement() {
-        XCTAssertEqual(
-            AccessibilityVerdict.alert(granted: false, wasGrantedBefore: true,
-                                       suppressionProven: false),
-            .lost)
+    @Test func testARefusalOutranksAnOldMeasurement() {
+        #expect(AccessibilityVerdict.alert(granted: false, wasGrantedBefore: true,
+                                       suppressionProven: false) == .lost)
     }
 
     // MARK: - Whether the panel carries it
 
-    func testAWorkingPermissionCarriesNoBanner() {
-        XCTAssertFalse(AccessibilityVerdict.showsBanner(.none, featureWasBlocked: true))
+    @Test func testAWorkingPermissionCarriesNoBanner() {
+        #expect(!(AccessibilityVerdict.showsBanner(.none, featureWasBlocked: true)))
     }
 
-    func testAPermissionNeverNeededIsNotAnnounced() {
-        XCTAssertFalse(AccessibilityVerdict.showsBanner(.missing, featureWasBlocked: false))
+    @Test func testAPermissionNeverNeededIsNotAnnounced() {
+        #expect(!(AccessibilityVerdict.showsBanner(.missing, featureWasBlocked: false)))
     }
 
-    func testAMissingPermissionIsAnnouncedOnceItStopsSomething() {
-        XCTAssertTrue(AccessibilityVerdict.showsBanner(.missing, featureWasBlocked: true))
+    @Test func testAMissingPermissionIsAnnouncedOnceItStopsSomething() {
+        #expect(AccessibilityVerdict.showsBanner(.missing, featureWasBlocked: true))
     }
 
-    func testNoStateIsAnnouncedBeforeItStopsSomething() {
-        XCTAssertFalse(AccessibilityVerdict.showsBanner(.lost, featureWasBlocked: false))
-        XCTAssertFalse(AccessibilityVerdict.showsBanner(.stale, featureWasBlocked: false))
+    @Test func testNoStateIsAnnouncedBeforeItStopsSomething() {
+        #expect(!(AccessibilityVerdict.showsBanner(.lost, featureWasBlocked: false)))
+        #expect(!(AccessibilityVerdict.showsBanner(.stale, featureWasBlocked: false)))
     }
 
-    func testEveryBrokenStateIsAnnouncedOnceItDoes() {
-        XCTAssertTrue(AccessibilityVerdict.showsBanner(.lost, featureWasBlocked: true))
-        XCTAssertTrue(AccessibilityVerdict.showsBanner(.stale, featureWasBlocked: true))
+    @Test func testEveryBrokenStateIsAnnouncedOnceItDoes() {
+        #expect(AccessibilityVerdict.showsBanner(.lost, featureWasBlocked: true))
+        #expect(AccessibilityVerdict.showsBanner(.stale, featureWasBlocked: true))
     }
 
     // MARK: - The watchdog
 
-    func testALiveTapIsLeftAlone() {
-        XCTAssertEqual(TapWatchdog.step(tapEnabled: true, reArmedLastTick: false), .fine)
-        XCTAssertEqual(TapWatchdog.step(tapEnabled: true, reArmedLastTick: true), .fine)
+    @Test func testALiveTapIsLeftAlone() {
+        #expect(TapWatchdog.step(tapEnabled: true, reArmedLastTick: false) == .fine)
+        #expect(TapWatchdog.step(tapEnabled: true, reArmedLastTick: true) == .fine)
     }
 
-    func testATapFoundOffIsArmedAgain() {
-        XCTAssertEqual(TapWatchdog.step(tapEnabled: false, reArmedLastTick: false), .reArm)
+    @Test func testATapFoundOffIsArmedAgain() {
+        #expect(TapWatchdog.step(tapEnabled: false, reArmedLastTick: false) == .reArm)
     }
 
-    func testATapThatStaysOffAfterBeingArmedEndsTheLock() {
-        XCTAssertEqual(TapWatchdog.step(tapEnabled: false, reArmedLastTick: true), .giveUp)
+    @Test func testATapThatStaysOffAfterBeingArmedEndsTheLock() {
+        #expect(TapWatchdog.step(tapEnabled: false, reArmedLastTick: true) == .giveUp)
     }
 }

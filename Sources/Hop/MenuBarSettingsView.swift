@@ -6,10 +6,7 @@ struct MenuBarSettingsView: View {
     @EnvironmentObject private var model: AppModel
     let lang: AppLanguage
     @AppStorage(SettingsKey.menuBarReadings) private var raw = ""
-    @AppStorage(SettingsKey.showMenuBarCountdown) private var timer = true
-    @AppStorage(SettingsKey.trackerTimeInBar) private var tracker = false
     @AppStorage(SettingsKey.menuBarIconOnly) private var iconOnly = false
-    @AppStorage("tempUnit") private var temperatureUnit = "auto"
     @State private var sampleRevision = 0
     @State private var isVisible = false
 
@@ -24,13 +21,9 @@ struct MenuBarSettingsView: View {
 
     private func selection(_ metric: MenuBarMetric) -> Binding<Bool> {
         Binding(get: {
-            if metric == .timer { return timer }
-            if metric == .tracker { return tracker }
-            return settings.enabled.contains(metric)
+            settings.enabled.contains(metric)
         }, set: { enabled in
-            if metric == .timer { timer = enabled }
-            else if metric == .tracker { tracker = enabled }
-            else { update { if enabled { $0.enabled.insert(metric) } else { $0.enabled.remove(metric) } } }
+            update { if enabled { $0.enabled.insert(metric) } else { $0.enabled.remove(metric) } }
         })
     }
 
@@ -69,17 +62,9 @@ struct MenuBarSettingsView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: selection(metric).wrappedValue ? "checkmark.square.fill" : "square")
                                     .foregroundStyle(selection(metric).wrappedValue ? Theme.accentGreen : Theme.textSecondary)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(MenuBarReading.title(metric, lang: lang))
-                                        .font(Theme.font(.body))
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    if metric == .outputMix || metric == .inputMix {
-                                        Text(MenuBarReading.mixerLegend(lang: lang))
-                                            .font(Theme.font(.micro))
-                                            .foregroundStyle(Theme.textSecondary)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                }
+                                Text(MenuBarReading.title(metric, lang: lang))
+                                    .font(Theme.font(.body))
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             .contentShape(Rectangle())
                         }
@@ -115,14 +100,13 @@ struct MenuBarSettingsView: View {
         .foregroundStyle(Theme.textPrimary)
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
-        .onReceive(model.stats.$sample) { _ in if isVisible { sampleRevision &+= 1 } }
         .onReceive(model.barChanged.throttle(for: .seconds(1), scheduler: RunLoop.main, latest: true)) { _ in
             if isVisible { sampleRevision &+= 1 }
         }
     }
 
     private func currentReading(_ metric: MenuBarMetric) -> MenuBarReading {
-        MenuBarReading.live(metric, model: model, detailed: false, lang: lang, temperatureUnit: temperatureUnit)
+        MenuBarReading.live(metric, model: model, detailed: false, lang: lang)
     }
 
     private func layoutButton(_ layout: MenuBarReadings.Layout, title: String) -> some View {
@@ -140,12 +124,9 @@ struct MenuBarSettingsView: View {
     }
 
     private var preview: some View {
-        let metrics = settings.visible(inactive: ModuleActivation.inactiveModules(),
-            timer: timer && (model.engine.state == .running || model.engine.state == .paused),
-            tracker: tracker && model.tracker.isTracking)
+        let metrics = settings.visible(inactive: ModuleActivation.inactiveModules())
         let readings = metrics.map {
-            MenuBarReading.live($0, model: model, detailed: settings.detailed,
-                lang: lang, temperatureUnit: temperatureUnit).text
+            MenuBarReading.live($0, model: model, detailed: settings.detailed, lang: lang).text
         }
         let text = iconOnly ? "" : (MenuBarReading.shouldRotate(readings, settings: settings) ? readings.first ?? "" : readings.joined(separator: "  "))
         return HStack(spacing: 8) {

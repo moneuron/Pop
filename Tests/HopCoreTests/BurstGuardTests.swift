@@ -1,51 +1,53 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
-final class BurstGuardTests: XCTestCase {
+@Suite(.serialized)
+final class BurstGuardTests {
     private func guardUnderTest() -> BurstGuard {
         BurstGuard(limit: 3, window: 1, cooldown: 10)
     }
 
-    func testAnOrdinaryRateIsAnswered() {
+    @Test func testAnOrdinaryRateIsAnswered() {
         var subject = guardUnderTest()
         for step in 0..<20 {
-            XCTAssertTrue(subject.allows(at: Double(step)))
+            do { let _v = subject.allows(at: Double(step)); #expect(_v) }
         }
     }
 
-    func testABurstIsRefusedAndStaysRefusedForTheCooldown() {
+    @Test func testABurstIsRefusedAndStaysRefusedForTheCooldown() {
         var subject = guardUnderTest()
-        XCTAssertTrue(subject.allows(at: 100.0))
-        XCTAssertTrue(subject.allows(at: 100.1))
-        XCTAssertTrue(subject.allows(at: 100.2))
-        XCTAssertFalse(subject.allows(at: 100.3)) // fourth inside one second
-        XCTAssertFalse(subject.allows(at: 105.0))
-        XCTAssertTrue(subject.isMuted(at: 109.9))
-        XCTAssertFalse(subject.isMuted(at: 110.3))
-        XCTAssertTrue(subject.allows(at: 110.3))
+        do { let _v = subject.allows(at: 100.0); #expect(_v) }
+        do { let _v = subject.allows(at: 100.1); #expect(_v) }
+        do { let _v = subject.allows(at: 100.2); #expect(_v) }
+        do { let _v = !(subject.allows(at: 100.3)); #expect(_v) } // fourth inside one second
+        do { let _v = !(subject.allows(at: 105.0)); #expect(_v) }
+        #expect(subject.isMuted(at: 109.9))
+        #expect(!(subject.isMuted(at: 110.3)))
+        do { let _v = subject.allows(at: 110.3); #expect(_v) }
     }
 
-    func testFiringsOlderThanTheWindowDoNotCount() {
+    @Test func testFiringsOlderThanTheWindowDoNotCount() {
         var subject = guardUnderTest()
-        XCTAssertTrue(subject.allows(at: 0))
-        XCTAssertTrue(subject.allows(at: 1.5))
-        XCTAssertTrue(subject.allows(at: 3.0))
-        XCTAssertTrue(subject.allows(at: 4.5))
+        do { let _v = subject.allows(at: 0); #expect(_v) }
+        do { let _v = subject.allows(at: 1.5); #expect(_v) }
+        do { let _v = subject.allows(at: 3.0); #expect(_v) }
+        do { let _v = subject.allows(at: 4.5); #expect(_v) }
     }
 
-    func testTheReasonIsReportedOnceRatherThanEveryTime() {
+    @Test func testTheReasonIsReportedOnceRatherThanEveryTime() {
         var subject = guardUnderTest()
         for stamp in [50.0, 50.1, 50.2] { _ = subject.allows(at: stamp) }
-        XCTAssertEqual(subject.allowsAndReportsMuting(at: 50.3).muted, true)
-        XCTAssertEqual(subject.allowsAndReportsMuting(at: 50.4).muted, false)
-        XCTAssertEqual(subject.allowsAndReportsMuting(at: 55.0).muted, false)
+        #expect(subject.allowsAndReportsMuting(at: 50.3).muted == true)
+        #expect(subject.allowsAndReportsMuting(at: 50.4).muted == false)
+        #expect(subject.allowsAndReportsMuting(at: 55.0).muted == false)
     }
 
-    func testTheCooldownStartsCleanRatherThanMutingAgainAtOnce() {
+    @Test func testTheCooldownStartsCleanRatherThanMutingAgainAtOnce() {
         var subject = guardUnderTest()
         for stamp in [0, 0.1, 0.2, 0.3] { _ = subject.allows(at: stamp) }
-        XCTAssertTrue(subject.allows(at: 10.3))
-        XCTAssertTrue(subject.allows(at: 10.4))
-        XCTAssertTrue(subject.allows(at: 10.5))
+        do { let _v = subject.allows(at: 10.3); #expect(_v) }
+        do { let _v = subject.allows(at: 10.4); #expect(_v) }
+        do { let _v = subject.allows(at: 10.5); #expect(_v) }
     }
 }

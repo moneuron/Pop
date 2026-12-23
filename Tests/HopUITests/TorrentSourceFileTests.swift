@@ -1,53 +1,60 @@
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
-final class TorrentSourceFileTests: XCTestCase {
-    func testPersistedSourceMovesOnlyTheOriginalAndKeepsDownloads() throws {
+@Suite(.serialized)
+final class TorrentSourceFileTests {
+    @Test func testPersistedSourceMovesOnlyTheOriginalAndKeepsDownloads() throws {
         try withFiles { source, payload, data in
             let reference = TorrentSourceFile(url: source, data: data)
             let restored = try JSONDecoder().decode(TorrentSourceFile.self, from: JSONEncoder().encode(reference))
             let trash = source.deletingLastPathComponent().appendingPathComponent("discarded.torrent")
             try restored.trash { try FileManager.default.moveItem(at: $0, to: trash) }
-            XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
-            XCTAssertEqual(try Data(contentsOf: trash), data)
-            XCTAssertEqual(try Data(contentsOf: payload), Data("download".utf8))
+            #expect(!(FileManager.default.fileExists(atPath: source.path)))
+            let trashData = try Data(contentsOf: trash)
+            let payloadData = try Data(contentsOf: payload)
+            #expect(trashData == data)
+            #expect(payloadData == Data("download".utf8))
         }
     }
 
-    func testReplacedSourceIsNotDeleted() throws {
+    @Test func testReplacedSourceIsNotDeleted() throws {
         try withFiles { source, payload, data in
             let reference = TorrentSourceFile(url: source, data: data)
             try Data("replacement".utf8).write(to: source)
-            XCTAssertThrowsError(try reference.trash { _ in XCTFail("must not trash a changed source") })
-            XCTAssertEqual(try Data(contentsOf: source), Data("replacement".utf8))
-            XCTAssertTrue(FileManager.default.fileExists(atPath: payload.path))
+            #expect(throws: (any Error).self) { _ = try reference.trash { _ in Issue.record("must not trash a changed source") } }
+            let sourceData = try Data(contentsOf: source)
+            #expect(sourceData == Data("replacement".utf8))
+            #expect(FileManager.default.fileExists(atPath: payload.path))
         }
     }
 
-    func testMissingSourceDoesNotBlockRemoval() throws {
+    @Test func testMissingSourceDoesNotBlockRemoval() throws {
         try withFiles { source, _, data in
             let reference = TorrentSourceFile(url: source, data: data)
             try FileManager.default.removeItem(at: source)
-            XCTAssertNoThrow(try reference.trash { _ in XCTFail("missing source must not be trashed") })
+            #expect(throws: Never.self) { _ = try reference.trash { _ in Issue.record("missing source must not be trashed") } }
         }
     }
 
-    func testSymlinkCannotDeleteItsTarget() throws {
+    @Test func testSymlinkCannotDeleteItsTarget() throws {
         try withFiles { source, payload, data in
             let reference = TorrentSourceFile(url: source, data: data)
             try FileManager.default.removeItem(at: source)
             try FileManager.default.createSymbolicLink(at: source, withDestinationURL: payload)
-            XCTAssertThrowsError(try reference.trash { _ in XCTFail("must reject symlink") })
-            XCTAssertEqual(try Data(contentsOf: payload), Data("download".utf8))
+            #expect(throws: (any Error).self) { _ = try reference.trash { _ in Issue.record("must reject symlink") } }
+            let payloadData = try Data(contentsOf: payload)
+            #expect(payloadData == Data("download".utf8))
         }
     }
 
-    func testFailedMoveLeavesSourceAndDownloadOnDisk() throws {
+    @Test func testFailedMoveLeavesSourceAndDownloadOnDisk() throws {
         try withFiles { source, payload, data in
             let reference = TorrentSourceFile(url: source, data: data)
-            XCTAssertThrowsError(try reference.trash { _ in throw CocoaError(.fileWriteNoPermission) })
-            XCTAssertEqual(try Data(contentsOf: source), data)
-            XCTAssertTrue(FileManager.default.fileExists(atPath: payload.path))
+            #expect(throws: (any Error).self) { _ = try reference.trash { _ in throw CocoaError(.fileWriteNoPermission) } }
+            let sourceData = try Data(contentsOf: source)
+            #expect(sourceData == data)
+            #expect(FileManager.default.fileExists(atPath: payload.path))
         }
     }
 

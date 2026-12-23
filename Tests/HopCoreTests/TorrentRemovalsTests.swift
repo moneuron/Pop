@@ -1,84 +1,86 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
-final class TorrentRemovalsTests: XCTestCase {
+@Suite(.serialized)
+final class TorrentRemovalsTests {
     private let a = String(repeating: "a", count: 40)
     private let b = String(repeating: "b", count: 40)
 
-    func testARemovalStaysPendingUntilTheEngineStopsListingIt() {
+    @Test func testARemovalStaysPendingUntilTheEngineStopsListingIt() {
         var r = TorrentRemovals()
         r.add(infoHash: a, deleteFiles: false)
-        XCTAssertTrue(r.contains(a))
+        #expect(r.contains(a))
 
-        XCTAssertEqual(r.settle(listed: [a]), [])
-        XCTAssertTrue(r.contains(a), "the engine still holds it: the removal did not land")
+        #expect(r.settle(listed: [a]) == [])
+        #expect(r.contains(a), "the engine still holds it: the removal did not land")
 
-        XCTAssertEqual(r.settle(listed: []), [PendingTorrentRemoval(infoHash: a, deleteFiles: false)])
-        XCTAssertTrue(r.isEmpty)
+        #expect(r.settle(listed: []) == [PendingTorrentRemoval(infoHash: a, deleteFiles: false)])
+        #expect(r.isEmpty)
     }
 
-    func testHashesAreComparedWithoutCase() {
+    @Test func testHashesAreComparedWithoutCase() {
         var r = TorrentRemovals()
         r.add(infoHash: a.uppercased(), deleteFiles: false)
-        XCTAssertTrue(r.contains(a))
-        XCTAssertEqual(r.settle(listed: [a]).count, 0)
-        XCTAssertEqual(r.settle(listed: [b]).count, 1)
+        #expect(r.contains(a))
+        #expect(r.settle(listed: [a]).count == 0)
+        #expect(r.settle(listed: [b]).count == 1)
     }
 
-    func testDeletingWithFilesWinsOverAnEarlierForget() {
+    @Test func testDeletingWithFilesWinsOverAnEarlierForget() {
         var r = TorrentRemovals()
         r.add(infoHash: a, deleteFiles: true)
         r.add(infoHash: a, deleteFiles: false)
-        XCTAssertEqual(r.pending, [PendingTorrentRemoval(infoHash: a, deleteFiles: true)])
+        #expect(r.pending == [PendingTorrentRemoval(infoHash: a, deleteFiles: true)])
         r.add(infoHash: b, deleteFiles: false)
         r.add(infoHash: b, deleteFiles: true)
-        XCTAssertEqual(r.pending.last, PendingTorrentRemoval(infoHash: b, deleteFiles: true))
-        XCTAssertEqual(r.pending.count, 2)
+        #expect(r.pending.last == PendingTorrentRemoval(infoHash: b, deleteFiles: true))
+        #expect(r.pending.count == 2)
     }
 
-    func testAddingTheTorrentBackCancelsItsRemoval() {
+    @Test func testAddingTheTorrentBackCancelsItsRemoval() {
         var r = TorrentRemovals()
         r.add(infoHash: a, deleteFiles: false)
         r.cancel(infoHash: a.uppercased())
-        XCTAssertFalse(r.contains(a))
+        #expect(!(r.contains(a)))
     }
 
-    func testVisibleHidesTorrentsStillBeingRemoved() {
+    @Test func testVisibleHidesTorrentsStillBeingRemoved() {
         var r = TorrentRemovals()
         r.add(infoHash: a, deleteFiles: false)
-        XCTAssertEqual(r.visible([a, b], infoHash: { $0 }), [b])
+        #expect(r.visible([a, b], infoHash: { $0 }) == [b])
     }
 
-    func testPlaceholdersTravelWithTheRemovalUntilItSettles() throws {
+    @Test func testPlaceholdersTravelWithTheRemovalUntilItSettles() throws {
         var r = TorrentRemovals()
         let files = [PendingTorrentRemoval.Placeholder(name: "movie.mkv", lengthBytes: 100)]
         r.add(infoHash: a, deleteFiles: false, outputFolder: "/dl", placeholders: files)
         r.add(infoHash: a, deleteFiles: false)
         var back = try JSONDecoder().decode(TorrentRemovals.self, from: JSONEncoder().encode(r))
         let settled = back.settle(listed: [])
-        XCTAssertEqual(settled.first?.outputFolder, "/dl")
-        XCTAssertEqual(settled.first?.placeholders, files)
+        #expect(settled.first?.outputFolder == "/dl")
+        #expect(settled.first?.placeholders == files)
     }
 
-    func testAFileWithoutPlaceholderFieldsStillDecodes() throws {
+    @Test func testAFileWithoutPlaceholderFieldsStillDecodes() throws {
         let json = #"{"pending":[{"infoHash":"\#(a)","deleteFiles":true}]}"#
         let r = try JSONDecoder().decode(TorrentRemovals.self, from: Data(json.utf8))
-        XCTAssertEqual(r.pending, [PendingTorrentRemoval(infoHash: a, deleteFiles: true)])
+        #expect(r.pending == [PendingTorrentRemoval(infoHash: a, deleteFiles: true)])
     }
 
-    func testSomethingThatIsNotAnInfoHashIsNeverKept() throws {
+    @Test func testSomethingThatIsNotAnInfoHashIsNeverKept() throws {
         var r = TorrentRemovals()
         r.add(infoHash: "../torrents x", deleteFiles: true)
-        XCTAssertTrue(r.isEmpty)
+        #expect(r.isEmpty)
         let json = #"{"pending":[{"infoHash":"a b%","deleteFiles":true},{"infoHash":"\#(b)","deleteFiles":false}]}"#
         let decoded = try JSONDecoder().decode(TorrentRemovals.self, from: Data(json.utf8))
-        XCTAssertEqual(decoded.pending.map(\.infoHash), [b])
+        #expect(decoded.pending.map(\.infoHash) == [b])
     }
 
-    func testRoundTripsThroughJSON() throws {
+    @Test func testRoundTripsThroughJSON() throws {
         var r = TorrentRemovals()
         r.add(infoHash: a, deleteFiles: true)
         let back = try JSONDecoder().decode(TorrentRemovals.self, from: JSONEncoder().encode(r))
-        XCTAssertEqual(back, r)
+        #expect(back == r)
     }
 }

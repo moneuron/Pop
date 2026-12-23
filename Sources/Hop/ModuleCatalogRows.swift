@@ -142,14 +142,12 @@ struct ModuleCatalogRows: View {
     private func symbol(for permission: ModulePermission) -> String {
         switch permission {
         case .accessibility: return "accessibility"
-        case .screen: return "rectangle.dashed"
         }
     }
 
     private func helpText(for permission: ModulePermission) -> String {
         switch permission {
         case .accessibility: return t(.permAccessibilityTitle)
-        case .screen: return t(.permScreenTitle)
         }
     }
 

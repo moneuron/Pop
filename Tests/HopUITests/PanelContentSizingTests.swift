@@ -1,14 +1,16 @@
 import AppKit
 import SwiftUI
-import XCTest
+import Foundation
+import Testing
 import HopCore
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class PanelContentSizingTests: XCTestCase {
+final class PanelContentSizingTests {
     private static var retainedFixtures: [AnyObject] = []
 
-    func testSingleTabWithFourModulesAndVPNUsesNaturalHeightAfterReconfiguration() throws {
+    @Test func testSingleTabWithFourModulesAndVPNUsesNaturalHeightAfterReconfiguration() throws {
         let defaults = UserDefaults.standard
         let keys = [SettingsKey.panelTabs, "activeSpaceID", SettingsKey.trackerTabSeeded,
                     SettingsKey.todosSeeded, SettingsKey.moduleVisibilityMigrated,
@@ -55,21 +57,20 @@ final class PanelContentSizingTests: XCTestCase {
             }
         }
         settle()
-        try XCTSkipIf(reported == nil, "SwiftUI geometry was not measured without a window server")
+        if reported == nil { return }
         defaults.set(layout([compact]), forKey: SettingsKey.panelTabs)
         settle()
-        let fourModuleHeight = try XCTUnwrap(reported).height
-        XCTAssertLessThan(fourModuleHeight, 600, "four compact modules must not retain an 800pt host")
+        let fourModuleHeight = try #require(reported).height
+        #expect((fourModuleHeight) < (600), "four compact modules must not retain an 800pt host")
         var withVPN = compact
         withVPN.moduleKeys.append("vpn")
         defaults.set(layout([withVPN]), forKey: SettingsKey.panelTabs)
         settle()
-        let fiveModuleHeight = try XCTUnwrap(reported).height
-        XCTAssertGreaterThan(fiveModuleHeight, fourModuleHeight)
+        let fiveModuleHeight = try #require(reported).height
+        #expect((fiveModuleHeight) > (fourModuleHeight))
         defaults.set(layout([compact]), forKey: SettingsKey.panelTabs)
         settle()
-        XCTAssertEqual(try XCTUnwrap(reported).height, fourModuleHeight, accuracy: 1,
-                       "removing VPN must restore the measured compact height without an empty bottom")
+        #expect(abs((try #require(reported).height) - (fourModuleHeight)) <= 1, "removing VPN must restore the measured compact height without an empty bottom")
         Self.retainedFixtures.append(contentsOf: [model as AnyObject, host, window])
     }
 }

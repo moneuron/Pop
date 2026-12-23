@@ -1,7 +1,9 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
-final class TorrentInitialSelectionTests: XCTestCase {
+@Suite(.serialized)
+final class TorrentInitialSelectionTests {
     private let base = URL(string: "http://127.0.0.1:3030")!
     private let body = Data([0x64, 0x34, 0x3a, 0x69, 0x6e, 0x66, 0x6f])
 
@@ -30,68 +32,68 @@ final class TorrentInitialSelectionTests: XCTestCase {
         }
     }
 
-    func testInitialSelectionIsPartOfAddWithRawTorrentBytes() async throws {
+    @Test func testInitialSelectionIsPartOfAddWithRawTorrentBytes() async throws {
         let engine = Engine(included: [true, false, true])
         let client = TorrentEngineClient(baseURL: base, basicAuth: "hop:test", transport: engine)
         let result = try await client.add(body: body, outputFolder: "/test/My Files", selectedIndices: [2, 0, 2])
         let requests = await engine.requests
-        XCTAssertEqual(requests.count, 1)
-        let request = try XCTUnwrap(requests.first)
+        #expect(requests.count == 1)
+        let request = try #require(requests.first)
         let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!.queryItems!
-        XCTAssertEqual(query.first { $0.name == "only_files" }?.value, "0,2")
-        XCTAssertEqual(query.first { $0.name == "output_folder" }?.value, "/test/My Files")
-        XCTAssertEqual(request.httpBody, body)
-        XCTAssertEqual(result.files.map(\.selected), [true, false, true])
+        #expect(query.first { $0.name == "only_files" }?.value == "0,2")
+        #expect(query.first { $0.name == "output_folder" }?.value == "/test/My Files")
+        #expect(request.httpBody == body)
+        #expect(result.files.map(\.selected) == [true, false, true])
     }
 
-    func testAllFilesAreExplicitlySelectedForMagnet() async throws {
+    @Test func testAllFilesAreExplicitlySelectedForMagnet() async throws {
         let engine = Engine(included: [true, true])
         let client = TorrentEngineClient(baseURL: base, basicAuth: "hop:test", transport: engine)
         let magnet = Data("magnet:?xt=urn:btih:abc&so=1".utf8)
         _ = try await client.add(body: magnet, outputFolder: nil, selectedIndices: [0, 1])
         let requests = await engine.requests
-        let request = try XCTUnwrap(requests.first)
+        let request = try #require(requests.first)
         let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!.queryItems!
-        XCTAssertEqual(query.first { $0.name == "only_files" }?.value, "0,1")
-        XCTAssertEqual(request.httpBody, magnet)
+        #expect(query.first { $0.name == "only_files" }?.value == "0,1")
+        #expect(request.httpBody == magnet)
     }
 
-    func testInvalidSelectionNeverReachesEngine() async {
+    @Test func testInvalidSelectionNeverReachesEngine() async {
         for indices in [[], [-1], [0, -1]] {
             let engine = Engine(included: [true])
             let client = TorrentEngineClient(baseURL: base, basicAuth: "hop:test", transport: engine)
             do {
                 _ = try await client.add(body: body, outputFolder: nil, selectedIndices: indices)
-                XCTFail("Invalid selection was accepted")
+                Issue.record("Invalid selection was accepted")
             } catch {
-                XCTAssertEqual(error as? TorrentEngineClient.EngineError, .invalidSelection)
+                #expect(error as? TorrentEngineClient.EngineError == .invalidSelection)
             }
             let requests = await engine.requests
-            XCTAssertTrue(requests.isEmpty)
+            #expect(requests.isEmpty)
         }
     }
 
-    func testDuplicateSelectionIsUpdatedByInfoHash() async throws {
+    @Test func testDuplicateSelectionIsUpdatedByInfoHash() async throws {
         let engine = Engine(included: [true, true, true])
         let client = TorrentEngineClient(baseURL: base, basicAuth: "hop:test", transport: engine)
         let result = try await client.add(body: body, outputFolder: nil, selectedIndices: [1])
         let requests = await engine.requests
-        XCTAssertEqual(requests.count, 2)
-        XCTAssertEqual(requests.last?.url?.path, "/torrents/\(String(repeating: "a", count: 40))/update_only_files")
-        let data = try XCTUnwrap(requests.last?.httpBody)
+        #expect(requests.count == 2)
+        #expect(requests.last?.url?.path == "/torrents/\(String(repeating: "a", count: 40))/update_only_files")
+        let data = try #require(requests.last?.httpBody)
         let json = try JSONSerialization.jsonObject(with: data) as? [String: [Int]]
-        XCTAssertEqual(json?["only_files"], [1])
-        XCTAssertEqual(result.files.map(\.selected), [false, true, false])
+        #expect(json?["only_files"] == [1])
+        #expect(result.files.map(\.selected) == [false, true, false])
     }
 
-    func testDuplicateSelectionFailureIsReported() async {
+    @Test func testDuplicateSelectionFailureIsReported() async {
         let engine = Engine(included: [true, true], updateStatus: 500)
         let client = TorrentEngineClient(baseURL: base, basicAuth: "hop:test", transport: engine)
         do {
             _ = try await client.add(body: body, outputFolder: nil, selectedIndices: [0])
-            XCTFail("Selection update failure was hidden")
+            Issue.record("Selection update failure was hidden")
         } catch {
-            XCTAssertEqual(error as? TorrentEngineClient.EngineError, .http(500))
+            #expect(error as? TorrentEngineClient.EngineError == .http(500))
         }
     }
 }

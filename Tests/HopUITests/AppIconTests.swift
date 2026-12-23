@@ -1,10 +1,12 @@
 import AppKit
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class AppIconTests: XCTestCase {
-    func testApplyUpdatesTheRunningApplicationIconForBothStyles() throws {
+final class AppIconTests {
+    @Test func testApplyUpdatesTheRunningApplicationIconForBothStyles() throws {
         _ = NSApplication.shared
         let defaults = UserDefaults.standard
         let previousStyle = defaults.object(forKey: AppIcon.styleKey)
@@ -20,15 +22,15 @@ final class AppIconTests: XCTestCase {
             NSApp.applicationIconImage = placeholder
             defaults.set(style, forKey: AppIcon.styleKey)
             AppIcon.apply()
-            let image = try XCTUnwrap(NSApp.applicationIconImage)
-            XCTAssertFalse(image === placeholder)
-            XCTAssertEqual(image.size, NSSize(width: 512, height: 512))
-            images.append(try XCTUnwrap(image.tiffRepresentation))
+            let image = try #require(NSApp.applicationIconImage)
+            #expect(!(image === placeholder))
+            #expect(image.size == NSSize(width: 512, height: 512))
+            images.append(try #require(image.tiffRepresentation))
         }
-        XCTAssertNotEqual(images[0], images[1])
+        #expect(images[0] != images[1])
     }
 
-    func testDockIconLabelRenderedLinesInEveryLanguage() {
+    @Test func testDockIconLabelRenderedLinesInEveryLanguage() {
         for lang in AppLanguage.allCases {
             let copy = L10n.t(.appIconLabel, lang)
             let font = lang.isRTL ? NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
@@ -44,12 +46,12 @@ final class AppIconTests: XCTestCase {
                     lines += 1
                     let line = (copy as NSString).substring(with: layout.characterRange(forGlyphRange: range, actualGlyphRange: nil)).trimmingCharacters(in: .whitespacesAndNewlines)
                     let words = line.lowercased().components(separatedBy: .whitespaces).filter { !$0.isEmpty }
-                    XCTAssertFalse(L10n.shortWords(lang).contains(words.last ?? ""), "\(lang.rawValue): \(line)")
-                    XCTAssertFalse(L10n.trailingWords(lang).contains(words.first ?? ""), "\(lang.rawValue): \(line)")
-                    XCTAssertLessThanOrEqual(used.width, width + 1)
+                    #expect(!(L10n.shortWords(lang).contains(words.last ?? "")), "\(lang.rawValue): \(line)")
+                    #expect(!(L10n.trailingWords(lang).contains(words.first ?? "")), "\(lang.rawValue): \(line)")
+                    #expect((used.width) <= (width + 1))
                 }
-                XCTAssertGreaterThan(lines, 0)
-                XCTAssertLessThanOrEqual(lines, 2, "\(lang.rawValue), \(width)")
+                #expect((lines) > (0))
+                #expect((lines) <= (2), "\(lang.rawValue), \(width)")
             }
         }
     }

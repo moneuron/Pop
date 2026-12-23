@@ -112,126 +112,32 @@ public enum ModuleCatalog {
     ]
 
     public static let modules: [ModuleEntry] = [
-        ModuleEntry(id: "timer", guideLetter: "t", actions: [
-            ModuleAction(id: "open", storageKey: "hotkey_timer", hotKeyID: 2,
-                         defaultCombo: ModuleCombo(keyCode: 17, modifiers: controlOption)),
-        ]),
         ModuleEntry(id: "awake", guideLetter: "a", actions: [
             ModuleAction(id: "open", storageKey: "hotkey_awake", hotKeyID: 3,
                          defaultCombo: ModuleCombo(keyCode: 0, modifiers: controlOption)),
         ]),
-        ModuleEntry(id: "clipboard", guideLetter: "c", actions: [
-            ModuleAction(id: "open", storageKey: "hotkey_clipboard", hotKeyID: 62),
-        ]),
-        ModuleEntry(id: "convert", guideLetter: "f", actions: [
-            ModuleAction(id: "open", storageKey: "hotkey_convert", hotKeyID: 21,
-                         defaultCombo: ModuleCombo(keyCode: 8, modifiers: controlOption)),
-        ]),
-        ModuleEntry(id: "windows", guideLetter: "w", actions: zoneActions),
-        ModuleEntry(id: "speedtest", guideLetter: "s", actions: []),
-        ModuleEntry(id: "torrent", guideLetter: "d", actions: []),
-        ModuleEntry(id: "color", hiddenOnFirstRun: true, guideLetter: "p", actions: [
-            ModuleAction(id: "open", storageKey: "hotkey_color", hotKeyID: 4,
-                         defaultCombo: ModuleCombo(keyCode: 31, modifiers: controlOption)),
-        ]),
-        ModuleEntry(id: "ocr", hiddenOnFirstRun: true, guideLetter: "o", actions: [
-            ModuleAction(id: "open", storageKey: "hotkey_ocr", hotKeyID: 5,
-                         defaultCombo: ModuleCombo(keyCode: 15, modifiers: controlOption)),
-        ]),
-        ModuleEntry(id: "shot", guideLetter: "g", actions: [
-            ModuleAction(id: "open", storageKey: "hotkey_shot", hotKeyID: 30,
-                         defaultCombo: ModuleCombo(keyCode: 1, modifiers: controlOption)),
-            ModuleAction(id: "window", storageKey: "hotkey_shot_window", hotKeyID: 31),
-            ModuleAction(id: "screen", storageKey: "hotkey_shot_screen", hotKeyID: 32),
-            ModuleAction(id: "repeat", storageKey: "hotkey_shot_repeat", hotKeyID: 33),
-        ]),
-        ModuleEntry(id: "annotate", guideLetter: "i", actions: [
-            ModuleAction(id: "open", storageKey: "hotkey_annotate", hotKeyID: 34,
-                         defaultCombo: ModuleCombo(keyCode: 2, modifiers: controlOption)),
-            annotatePassAction,
-        ]),
-        ModuleEntry(id: "archive", guideLetter: "z", actions: [
-            ModuleAction(id: "open", storageKey: "hotkey_archive", hotKeyID: 25,
-                         defaultCombo: ModuleCombo(keyCode: 3, modifiers: controlOption)),
-        ]),
+        ModuleEntry(id: "vpn", hiddenOnFirstRun: true, guideLetter: "n", actions: []),
         ModuleEntry(id: "keyboard", guideLetter: "k", actions: [
             ModuleAction(id: "open", storageKey: "hotkey_keyboardLock", hotKeyID: 6,
                          defaultCombo: ModuleCombo(keyCode: 40, modifiers: controlOption)),
         ]),
-        ModuleEntry(id: "vpn", hiddenOnFirstRun: true, guideLetter: "n", actions: []),
-        ModuleEntry(id: "uninstall", guideLetter: "u", actions: [
-            ModuleAction(id: "open", storageKey: "hotkey_uninstall", hotKeyID: 27,
-                         defaultCombo: ModuleCombo(keyCode: 32, modifiers: controlOption)),
-        ]),
-        ModuleEntry(id: "system", guideLetter: "m", actions: []),
-        ModuleEntry(id: "tracker", guideLetter: "r", actions: []),
         ModuleEntry(id: "todos", guideLetter: "l", actions: []),
-        // Q for cue: P, the prompter's own letter, belongs to the drawing layer.
-        ModuleEntry(id: "prompter", guideLetter: "q", actions: [
-            ModuleAction(id: "open", storageKey: "hotkey_prompter", hotKeyID: 40,
-                         defaultCombo: ModuleCombo(keyCode: 12, modifiers: controlOption)),
-            prompterPlayAction,
-            prompterFasterAction,
-            prompterSlowerAction,
-        ]),
+        ModuleEntry(id: "torrent", guideLetter: "d", actions: []),
     ]
 
-    /// The window-manager's zones, in the order the settings grid draws them.
-    /// The ⌃⌥ defaults follow Rectangle's convention, except the five letters
-    /// the modules name themselves with. SPEC: docs/spec.md — hotkeys.
-    public static let zoneActions: [ModuleAction] = [
-        zone("leftHalf", key: 123, hotKeyID: 101),
-        zone("rightHalf", key: 124, hotKeyID: 102),
-        zone("topHalf", key: 126, hotKeyID: 103),
-        zone("bottomHalf", key: 125, hotKeyID: 104),
-        zone("maximize", key: 36, hotKeyID: 105),
-        zone("center", key: 18, hotKeyID: 106),
-        zone("topLeft", key: 19, hotKeyID: 107),
-        zone("topRight", key: 34, hotKeyID: 108),
-        zone("bottomLeft", key: 38, hotKeyID: 109),
-        zone("bottomRight", key: 20, hotKeyID: 110),
-        zone("leftThird", key: 21, hotKeyID: 111),
-        zone("centerThird", key: 23, hotKeyID: 112),
-        zone("rightThird", key: 5, hotKeyID: 113),
-        zone("leftTwoThirds", key: 14, hotKeyID: 114),
-        zone("rightTwoThirds", key: 22, hotKeyID: 115),
-        zone("centerHalf", key: 26, hotKeyID: 116),
-        zone("topThird", key: 28, hotKeyID: 117),
-        zone("bottomThird", key: 37, hotKeyID: 118),
-    ]
+    public static let zoneActions: [ModuleAction] = []
 
-    private static func zone(_ name: String, key: UInt32, hotKeyID: UInt32) -> ModuleAction {
-        ModuleAction(id: "\(ModuleAction.zonePrefix)\(name)",
-                     storageKey: "hotkey_zone_\(name)",
-                     hotKeyID: hotKeyID,
-                     defaultCombo: ModuleCombo(keyCode: key, modifiers: controlOption))
-    }
+    public static let defaultModuleOrder = "awake,vpn,keyboard,todos,torrent"
 
-    /// The order the panel's first space is built in on a clean install; the
-    /// managed spaces (the monitor, the clock, the tools) take their own
-    /// modules out of it. The two markup modules sit at the BOTTOM with only
-    /// the window zones under them (Anton, 2026-09-08): they are reached for
-    /// mid-call and mid-write, not while the panel is being read top to bottom,
-    /// and the zones are the one row that belongs lower still.
-    /// SPEC: docs/spec.md — "Modules".
-    public static let defaultModuleOrder =
-        "timer,awake,clipboard,vpn,keyboard,ocr,convert,prompter,shot,annotate,windows,speedtest,torrent,color,archive"
-
-    /// Modules that own settings beyond the on/off switch.
-    /// SPEC: docs/spec.md — "The module page (settings window)".
     public static let modulesWithSettings: Set<String> = [
-        "timer", "system", "awake", "clipboard", "color", "tracker",
-        "todos", "vpn", "convert", "archive", "torrent", "windows",
-        "shot", "annotate", "ocr", "prompter",
+        "awake", "todos", "vpn", "torrent",
     ]
 
     public static func hasSettings(_ id: String) -> Bool {
         modulesWithSettings.contains(id)
     }
 
-    /// Modules that read the pixels of the screen.
-    /// SPEC: docs/spec.md — "Screen recording is asked for before a module that reads the screen opens".
-    public static let needsScreenRecording: Set<String> = ["ocr", "shot", "annotate"]
+    public static let needsScreenRecording: Set<String> = []
 
     /// The onboarding's screens, each carrying the name of the string that
     /// titles it. "apps" is not a module until a grid exists, so it rides along
@@ -248,24 +154,16 @@ public enum ModuleCatalog {
     }
 
     public static let onboardingGroups: [OnboardingGroup] = [
-        OnboardingGroup(titleID: "onbGroupTime", modules: ["timer", "tracker", "todos"]),
-        OnboardingGroup(titleID: "onbGroupFiles", modules: ["convert", "archive"]),
-        OnboardingGroup(titleID: "onbGroupScreen", modules: ["clipboard", "color", "ocr"]),
-        OnboardingGroup(titleID: "onbGroupMarkup", modules: ["shot", "annotate"]),
-        OnboardingGroup(titleID: "onbGroupMac", modules: ["system", "awake", "keyboard"]),
-        OnboardingGroup(titleID: "onbGroupSoundCamera", modules: ["prompter"]),
-        OnboardingGroup(titleID: "onbGroupNetwork", modules: ["speedtest", "vpn", "torrent"]),
-        OnboardingGroup(titleID: "onbGroupDesk", modules: ["windows", "apps", "uninstall"]),
+        OnboardingGroup(titleID: "onbGroupTime", modules: ["todos"]),
+        OnboardingGroup(titleID: "onbGroupMac", modules: ["awake", "keyboard"]),
+        OnboardingGroup(titleID: "onbGroupNetwork", modules: ["vpn", "torrent"]),
     ]
 
-    /// SPEC: docs/spec.md — "Settings window", grouped module navigation.
     public static func settingsGroups(in order: [String]) -> [SettingsModuleGroup] {
         let groups: [SettingsModuleGroup] = [
-            .init(id: "time", modules: ["timer", "tracker", "todos"]),
-            .init(id: "files", modules: ["clipboard", "convert", "archive"]),
-            .init(id: "screen", modules: ["color", "ocr", "shot", "annotate", "prompter", "windows"]),
-            .init(id: "system", modules: ["system", "awake", "keyboard", "uninstall"]),
-            .init(id: "network", modules: ["speedtest", "vpn", "torrent"]),
+            .init(id: "time", modules: ["todos"]),
+            .init(id: "system", modules: ["awake", "keyboard"]),
+            .init(id: "network", modules: ["vpn", "torrent"]),
         ]
         return groups.map { group in
             SettingsModuleGroup(id: group.id, modules: group.modules.sorted {

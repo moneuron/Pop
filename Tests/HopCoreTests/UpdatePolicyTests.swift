@@ -1,7 +1,9 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
-final class UpdatePolicyTests: XCTestCase {
+@Suite(.serialized)
+final class UpdatePolicyTests {
     private let threshold: TimeInterval = 20 * 60
 
     /// A fully idle machine: past the quiet window, nothing running.
@@ -26,47 +28,47 @@ final class UpdatePolicyTests: XCTestCase {
 
     // MARK: - install allowed
 
-    func testIdleUnusedMachineInstalls() {
-        XCTAssertTrue(canInstall())
+    @Test func testIdleUnusedMachineInstalls() {
+        #expect(canInstall())
     }
 
-    func testInstallsExactlyAtThreshold() {
-        XCTAssertTrue(canInstall(secondsSinceInteraction: threshold))
+    @Test func testInstallsExactlyAtThreshold() {
+        #expect(canInstall(secondsSinceInteraction: threshold))
     }
 
     // MARK: - non-critical blockers
 
-    func testRecentInteractionBlocks() {
-        XCTAssertFalse(canInstall(secondsSinceInteraction: threshold - 1))
-        XCTAssertFalse(canInstall(secondsSinceInteraction: 0))
+    @Test func testRecentInteractionBlocks() {
+        #expect(!(canInstall(secondsSinceInteraction: threshold - 1)))
+        #expect(!(canInstall(secondsSinceInteraction: 0)))
     }
 
-    func testKeepAwakeBlocks() {
-        XCTAssertFalse(canInstall(keepAwakeActive: true))
+    @Test func testKeepAwakeBlocks() {
+        #expect(!(canInstall(keepAwakeActive: true)))
     }
 
-    func testOpenPanelBlocks() {
-        XCTAssertFalse(canInstall(panelOpen: true))
+    @Test func testOpenPanelBlocks() {
+        #expect(!(canInstall(panelOpen: true)))
     }
 
-    func testActiveConversionBlocks() {
-        XCTAssertFalse(canInstall(converterBusy: true))
+    @Test func testActiveConversionBlocks() {
+        #expect(!(canInstall(converterBusy: true)))
     }
 
     // MARK: - the timer is sacred, even for critical
 
-    func testRunningTimerBlocksNonCritical() {
-        XCTAssertFalse(canInstall(timerBusy: true))
+    @Test func testRunningTimerBlocksNonCritical() {
+        #expect(!(canInstall(timerBusy: true)))
     }
 
-    func testRunningTimerBlocksEvenCritical() {
-        XCTAssertFalse(canInstall(critical: true, timerBusy: true))
+    @Test func testRunningTimerBlocksEvenCritical() {
+        #expect(!(canInstall(critical: true, timerBusy: true)))
     }
 
     // MARK: - critical bypasses the soft blockers
 
-    func testCriticalIgnoresRecentUseAndPanel() {
-        XCTAssertTrue(canInstall(
+    @Test func testCriticalIgnoresRecentUseAndPanel() {
+        #expect(canInstall(
             critical: true,
             keepAwakeActive: false,
             panelOpen: true,
@@ -75,45 +77,45 @@ final class UpdatePolicyTests: XCTestCase {
         ))
     }
 
-    func testCriticalCannotInterruptConversionOrOtherActiveWork() {
-        XCTAssertFalse(canInstall(critical: true, converterBusy: true))
+    @Test func testCriticalCannotInterruptConversionOrOtherActiveWork() {
+        #expect(!(canInstall(critical: true, converterBusy: true)))
         for critical in [true, false] {
-            XCTAssertFalse(UpdateInstallPolicy.canInstall(critical: critical, timerBusy: false,
+            #expect(!(UpdateInstallPolicy.canInstall(critical: critical, timerBusy: false,
                 keepAwakeActive: false, panelOpen: false, converterBusy: false,
-                secondsSinceInteraction: 100000, operationsBusy: true))
+                secondsSinceInteraction: 100000, operationsBusy: true)))
         }
     }
 
     // MARK: - ActivityTracker
 
-    func testTrackerStartsIdle() {
+    @Test func testTrackerStartsIdle() {
         let t = ActivityTracker()
         // .distantPast → an enormous idle age, well past any threshold
-        XCTAssertGreaterThan(t.secondsSinceInteraction(now: Date(timeIntervalSince1970: 0)), threshold)
+        #expect((t.secondsSinceInteraction(now: Date(timeIntervalSince1970: 0))) > (threshold))
     }
 
-    func testNoteResetsIdleAge() {
+    @Test func testNoteResetsIdleAge() {
         let t = ActivityTracker()
         let now = Date(timeIntervalSince1970: 10_000)
         t.note(at: now)
-        XCTAssertEqual(t.secondsSinceInteraction(now: now), 0, accuracy: 0.001)
-        XCTAssertEqual(t.secondsSinceInteraction(now: now.addingTimeInterval(300)), 300, accuracy: 0.001)
+        #expect(abs((t.secondsSinceInteraction(now: now)) - (0)) <= 0.001)
+        #expect(abs((t.secondsSinceInteraction(now: now.addingTimeInterval(300))) - (300)) <= 0.001)
     }
 
-    func testNoteNeverMovesStampBackwards() {
+    @Test func testNoteNeverMovesStampBackwards() {
         let t = ActivityTracker()
         let later = Date(timeIntervalSince1970: 10_000)
         t.note(at: later)
         t.note(at: later.addingTimeInterval(-500)) // stale, out-of-order event
         // still measured from the later stamp, not the earlier one
-        XCTAssertEqual(t.secondsSinceInteraction(now: later), 0, accuracy: 0.001)
+        #expect(abs((t.secondsSinceInteraction(now: later)) - (0)) <= 0.001)
     }
-    func testTimedAwakeAlwaysDefersButEndlessCanUpdate() {
+    @Test func testTimedAwakeAlwaysDefersButEndlessCanUpdate() {
         for critical in [true, false] {
-            XCTAssertFalse(UpdateInstallPolicy.canInstall(critical: critical, timerBusy: false,
+            #expect(!(UpdateInstallPolicy.canInstall(critical: critical, timerBusy: false,
                 keepAwakeActive: true, panelOpen: false, converterBusy: false,
-                secondsSinceInteraction: 100000))
-            XCTAssertTrue(UpdateInstallPolicy.canInstall(critical: critical, timerBusy: false,
+                secondsSinceInteraction: 100000)))
+            #expect(UpdateInstallPolicy.canInstall(critical: critical, timerBusy: false,
                 keepAwakeActive: true, panelOpen: false, converterBusy: false,
                 secondsSinceInteraction: 100000, keepAwakeEndless: true))
         }

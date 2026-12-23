@@ -97,7 +97,7 @@ public enum InvisibleMarks {
         while next >= 0, next < scalars.count {
             let scalar = scalars[next]
             if breaks.contains(scalar) { return false }
-            if HangingWords.modifiers.contains(Character(scalar)) { return true }
+            if Set("⌃⌥⇧⌘").contains(Character(scalar)) { return true }
             if scalar.properties.isAlphabetic || scalar.properties.numericType != nil { return false }
             next += step
         }
@@ -117,7 +117,7 @@ public enum InvisibleMarks {
         while next >= 0, next < scalars.count {
             let scalar = scalars[next]
             if breaks.contains(scalar) { return false }
-            if HangingWords.modifiers.contains(Character(scalar)) { return true }
+            if Set("⌃⌥⇧⌘").contains(Character(scalar)) { return true }
             if inSubstitution(scalars, next) { return true }
             if scalar.properties.isAlphabetic { return !runsRightToLeft(scalar) }
             if scalar.properties.numericType != nil { return true }

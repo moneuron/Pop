@@ -144,10 +144,8 @@ struct PermissionsView: View {
         switch id {
         case "accessibility":
             return ModuleCatalogMeta.permissions(forEnabled: enabled).contains(.accessibility)
-        case "screen":
-            return ModuleCatalogMeta.permissions(forEnabled: enabled).contains(.screen)
         case "notify":
-            return !enabled.isDisjoint(with: ["timer", "awake", "tracker", "todos"])
+            return !enabled.isDisjoint(with: ["awake", "todos"])
         case "login":
             return true
         default:
@@ -165,11 +163,6 @@ struct PermissionsView: View {
                  granted: Snapshot.active ? true : AXIsProcessTrusted(),
                  settingsURL: KeyboardLockController.privacySettingsURL,
                  grant: { PermissionRepair.askByHand(.accessibility) }),
-            Item(id: "screen", symbol: "rectangle.dashed", title: .permScreenTitle,
-                 body: .permScreenBody,
-                 granted: Snapshot.active ? false : CGPreflightScreenCaptureAccess(),
-                 settingsURL: ScreenTextController.privacySettingsURL,
-                 grant: { PermissionRepair.askByHand(.screenCapture) }),
             Item(id: "notify", symbol: "bell", title: .permNotifyTitle, body: .permNotifyBody,
                  granted: Snapshot.active ? true : notificationsGranted,
                  settingsURL: "x-apple.systempreferences:com.apple.preference.notifications",

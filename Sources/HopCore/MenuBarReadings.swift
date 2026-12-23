@@ -1,47 +1,23 @@
 import Foundation
 
 public enum MenuBarMetric: String, CaseIterable, Identifiable {
-    case timer, tracker, cpu, gpu, cpuTemperature, gpuTemperature
-    case memory, swap, disk, diskTemperature, download, upload, battery, batteryTemperature
-    case batteryHealth, batteryCycles, batteryPower, adapterPower, uptime
-    case awake, vpn, torrents, outputMix, inputMix
+    case awake, vpn, torrents
 
     public var id: String { rawValue }
 
     public var module: String {
         switch self {
-        case .timer: return "timer"
-        case .tracker: return "tracker"
         case .awake: return "awake"
         case .vpn: return "vpn"
         case .torrents: return "torrent"
-        case .outputMix, .inputMix: return "sound"
-        default: return "system"
         }
     }
 
     public var symbol: String {
         switch self {
-        case .timer: return "timer"
-        case .tracker: return "record.circle"
-        case .cpu: return "cpu"
-        case .gpu: return "square.3.layers.3d"
-        case .cpuTemperature, .gpuTemperature, .diskTemperature, .batteryTemperature: return "thermometer.medium"
-        case .memory: return "memorychip"
-        case .swap: return "arrow.left.arrow.right"
-        case .disk: return "internaldrive"
-        case .download: return "arrow.down"
-        case .upload: return "arrow.up"
-        case .battery: return "battery.100percent"
-        case .batteryHealth: return "heart"
-        case .batteryCycles: return "arrow.triangle.2.circlepath"
-        case .batteryPower, .adapterPower: return "bolt"
-        case .uptime: return "clock.arrow.circlepath"
         case .awake: return "cup.and.saucer"
         case .vpn: return "network.badge.shield.half.filled"
         case .torrents: return "arrow.down.circle"
-        case .outputMix: return "speaker.wave.2"
-        case .inputMix: return "mic"
         }
     }
 }
@@ -81,14 +57,10 @@ public struct MenuBarReadings: Equatable {
         order.swapAt(index, index + offset)
     }
 
-    public func visible(inactive: Set<String>, timer: Bool, tracker: Bool) -> [MenuBarMetric] {
+    public func visible(inactive: Set<String>, timer: Bool = false, tracker: Bool = false) -> [MenuBarMetric] {
         order.filter { metric in
             guard !inactive.contains(metric.module) else { return false }
-            switch metric {
-            case .timer: return timer
-            case .tracker: return tracker
-            default: return enabled.contains(metric)
-            }
+            return enabled.contains(metric)
         }
     }
 

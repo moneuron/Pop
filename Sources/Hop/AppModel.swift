@@ -8,278 +8,78 @@ final class AppModel: ObservableObject {
     /// For emergency cleanup of awake on app exit.
     static var sharedKeepAwake: KeepAwakeController?
 
-    let engine = TimerEngine()
     let keepAwake: KeepAwakeController
-    let stats: SystemStatsController
-    let clipboard: ClipboardController
     let updater = UpdateChecker()
-    let converter = FileConverter()
-    let speedTest: SpeedTestController
     let torrent = TorrentController()
-    let tracker: TrackerController
     let todos: TodosController
-    /// Modules that PRODUCE clipboard entries; they take the clipboard
-    /// controller, so they are built in `init` after it exists.
-    let colorPicker: ColorPickerController
-    let screenText: ScreenTextController
-    let shot = CaptureController()
-    let annotate = ScreenAnnotateController()
-    let prompter = PrompterController()
-    /// Built for the live model only: a preview's second tap would draw twice.
-    let holdDraw: HoldDrawController?
-    let archive = ArchiveController()
     let keyboardLock = KeyboardLockController()
     let vpn: VPNController
-    let uninstall = UninstallController()
-    let appShelves: AppShelvesController
 
     var hasActiveUpdateWork: Bool {
-        let timerBusy = engine.state != .idle && engine.state != .finished
-        let archiveBusy = archive.operationsInFlight > 0
-        let captureBusy: Bool
-        switch shot.state { case .framing, .counting: captureBusy = true; default: captureBusy = false }
-        let uninstallBusy = uninstall.state == .scanning || uninstall.state == .working
-        return timerBusy || (keepAwake.isActive && keepAwake.until != nil) || tracker.isTracking || converter.busy || archiveBusy
-            || speedTest.isRunning || screenText.isBusy || captureBusy || annotate.isUp || keyboardLock.isLocked
-            || uninstallBusy || torrent.busyForUpdate
+        (keepAwake.isActive && keepAwake.until != nil) || keyboardLock.isLocked || torrent.busyForUpdate
     }
 
-    /// Last time the user actively touched Hop. The updater installs a found
-    /// release only after a long enough quiet gap (see UpdateInstallPolicy),
-    /// so we stamp it on panel opens, hotkeys, window opens and conversions.
     let activity = ActivityTracker()
-
-    /// Whether the panel popover is showing right now (wired by StatusItemController).
-    /// The updater treats an open panel as active use and won't relaunch under it.
     var isPanelOpen: (() -> Bool)?
 
-    /// SPEC: docs/spec.md - "What a running clock costs".
     let barChanged = PassthroughSubject<Void, Never>()
     private var redraw = PanelRedraw()
-    private var lastClockSignature: TimerEngine.Signature?
 
-    /// Incremented on every theme change: .id(themeVersion) recreates views
-    /// that SwiftUI would otherwise not redraw (their inputs did not change).
     @Published var themeVersion = 0
-
-    /// Desired content height of the converter window (from the view's PreferenceKey).
-    @Published var converterContentHeight: CGFloat = 0
-
-    /// Desired content height of the archive window — it opens as tall as the
-    /// drop plate and grows only when there are jobs to show.
-    @Published var archiveContentHeight: CGFloat = 0
-    @Published var uninstallContentHeight: CGFloat = 0
-
-    /// Desired content height of the recognition window — the plate alone until
-    /// a result exists, then room for the text as well.
-    @Published var screenTextContentHeight: CGFloat = 0
-
-    /// Request to open a specific screen (from the right-click menu).
     @Published var openTab: PanelView.InitialScreen?
-    /// Close the popover (for "copy and paste").
     var closePanel: (() -> Void)?
-    var pasteIntoPreviousApp: (() -> Void)?
-    /// Bring the panel back on a module's own terms — the eyedropper closes it
-    /// to get out of the way of the loupe and owes the user the result.
     var reopenPanel: ((PanelView.InitialScreen?) -> Void)?
-    /// The panel needs the keyboard right now (digit entry into the display).
-    /// Everything else is mouse-only: keystrokes belong to the app underneath.
     var panelKeyboardCaptured = false
-    /// The tab strip in hosting-view coordinates; mouse-only tab clicks should
-    /// leave the key window in the app underneath the popover.
     var panelTabHitRect: CGRect?
     var panelTabButtonRects: [UUID: CGRect] = [:]
     var panelTabGeometryChanged: (() -> Void)?
-    /// Ping after panel clicks / edit-state changes: the status item controller
-    /// decides whether to hand focus back to the app under the panel.
     var panelFocusChanged: (() -> Void)?
     var panelContentSizeChanged: ((CGSize) -> Void)?
-    // SPEC: docs/spec.md — invariant #1, the screen the panel opens on.
     var panelScreenVisibleHeight: CGFloat?
     var panelContentSizeWillChange: ((CGSize) -> Void)?
-    /// Open the standalone settings window.
     var openSettingsWindow: (() -> Void)?
-    /// Open the standalone converter window.
-    var openConverterWindow: (() -> Void)?
-    /// Open the standalone archive window — a drop target that survives a drag,
-    /// which the panel's popover cannot be.
-    var openArchiveWindow: (() -> Void)?
-    /// Open the uninstaller window: an app is dropped there, and the window is
-    /// the only drop target that survives a drag.
-    var openUninstallWindow: (() -> Void)?
-    /// Open the prompter's scripts window.
-    var openPrompterScriptsWindow: (() -> Void)?
-    /// Open the recognition window: where a picture is dropped or pasted, and
-    /// where the recognized text is shown.
-    var openScreenTextWindow: (() -> Void)?
-    var openShotEditor: ((CGImage, CaptureRect) -> Void)?
-    /// A page the settings window should jump to on its next open, consumed once
-    /// by the window itself. The window remembers the page it was left on, so a
-    /// caller that needs a particular one has to say which.
     @Published var settingsSectionRequest: String?
-    /// Open the torrent add sheet (file selection + destination) for a source.
-    /// The sheet fetches the file list itself and shows a "fetching…" state, so
-    /// the window appears instantly on a magnet paste. Presented as a window,
-    /// like the converter — the popover collapses on any outside click and
-    /// cannot host a multi-step choice.
     var openTorrentAddSheet: ((TorrentController.AddSource) -> Void)?
-    /// Quit with confirmation if the timer is running or sleep prevention is active.
     var requestQuit: (() -> Void)?
-    /// Bring already-open auxiliary windows (converter/settings/about) back
-    /// to the front — they sink behind other apps' windows on deactivate.
     var raiseOpenWindows: (() -> Void)?
-    /// Instantly apply a theme change to all windows and the popup.
     var refreshTheme: (() -> Void)?
 
     private var forwarders: [AnyCancellable] = []
 
-    /// A preview model feeds the onboarding's live module pictures: the same
-    /// controllers, with staged data, reading and writing nothing of the user's.
-    /// SPEC: docs/spec.md — "Onboarding", the module preview.
     init(preview: Bool = false) {
         keepAwake = preview ? KeepAwakeController(demo: true) : KeepAwakeController()
-        stats = SystemStatsController(demo: preview)
-        clipboard = ClipboardController(demo: preview)
-        tracker = TrackerController(demo: preview)
         todos = TodosController(demo: preview)
         vpn = VPNController(demo: preview)
-        speedTest = preview ? SpeedTestController(demo: true) : SpeedTestController()
-        appShelves = AppShelvesController(demo: preview)
-        colorPicker = ColorPickerController(clipboard: clipboard)
-        screenText = ScreenTextController(clipboard: clipboard)
-        holdDraw = preview ? nil : HoldDrawController(
-            isFullLayerUp: { [annotate] in annotate.isUp },
-            isKeyboardLocked: { [keyboardLock] in keyboardLock.isLocked })
         if preview {
-            // Staged rows for the pictures: an empty tracker and an empty list
-            // show a heading and nothing else. The sample names are translated
-            // like any other string.
             let lang = L10n.current
-            let a = L10n.t(.onbSampleTaskA, lang)
-            let b = L10n.t(.onbSampleTaskB, lang)
-            todos.add(text: a)
-            todos.add(text: b)
-            let track = tracker.engine.addTask(name: L10n.t(.onbSampleTrackA, lang))
-            _ = tracker.engine.addSession(taskID: track, seconds: 42 * 60)
-            let second = tracker.engine.addTask(name: L10n.t(.onbSampleTrackB, lang))
-            _ = tracker.engine.addSession(taskID: second, seconds: 15 * 60)
-            screenText.loadDemo(L10n.t(.onbSampleOcr, lang))
-            converter.loadDemo()
-            archive.loadDemo()
+            todos.add(text: L10n.t(.onbSampleTaskA, lang))
+            todos.add(text: L10n.t(.onbSampleTaskB, lang))
             torrent.loadDemo()
             keyboardLock.loadDemo()
-            uninstall.loadDemo()
-            engine.setDuration(25 * 60)
-        }
-        // a finished recognition brings its window forward: the text has to be
-        // visible, not just quietly filed away
-        screenText.onResult = { [weak self] in self?.openScreenTextWindow?() }
-        shot.onCaptured = { [weak self] image, rect in
-            guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-            self?.openShotEditor?(cgImage, rect)
         }
         Self.sharedKeepAwake = keepAwake
-        forwarders.append(engine.objectWillChange.sink { [weak self] in
-            self?.barChanged.send()
-        })
-        // objectWillChange fires BEFORE the value moves, so the signature is read
-        // a turn later, once the engine actually holds the new state.
-        forwarders.append(engine.objectWillChange
-            .receive(on: RunLoop.main)
-            .sink { [weak self] in self?.clockStateChanged() })
         forwarders.append(keepAwake.objectWillChange.sink { [weak self] in
             self?.panelModuleChanged()
         })
         forwarders.append(updater.objectWillChange.sink { [weak self] in
             self?.panelModuleChanged()
         })
-        forwarders.append(speedTest.objectWillChange.sink { [weak self] in
-            self?.panelModuleChanged()
-        })
         forwarders.append(torrent.objectWillChange.sink { [weak self] in
-            self?.panelModuleChanged()
-        })
-        forwarders.append(tracker.objectWillChange.sink { [weak self] in
             self?.panelModuleChanged()
         })
         forwarders.append(todos.objectWillChange.sink { [weak self] in
             self?.panelModuleChanged()
         })
-        forwarders.append(colorPicker.objectWillChange.sink { [weak self] in
-            self?.panelModuleChanged()
-        })
         forwarders.append(keyboardLock.objectWillChange.sink { [weak self] in
             self?.panelModuleChanged()
         })
-        forwarders.append(converter.objectWillChange.sink { [weak self] in
-            self?.windowModuleChanged()
+        forwarders.append(vpn.objectWillChange.sink { [weak self] in
+            self?.panelModuleChanged()
         })
-        forwarders.append(shot.objectWillChange.sink { [weak self] in self?.objectWillChange.send() })
-        forwarders.append(annotate.objectWillChange.sink { [weak self] in self?.objectWillChange.send() })
-        forwarders.append(annotate.$isUp.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
-            self?.holdDraw?.reconcile()
-        })
-        forwarders.append(keyboardLock.$isLocked.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
-            self?.holdDraw?.reconcile()
-        })
-        forwarders.append(screenText.objectWillChange.sink { [weak self] in
-            self?.windowModuleChanged()
-        })
-        forwarders.append(archive.objectWillChange.sink { [weak self] in
-            self?.windowModuleChanged()
-        })
-        forwarders.append(archive.helper.objectWillChange.sink { [weak self] in
-            self?.windowModuleChanged()
-        })
-        // a conversion starting or finishing counts as active use ("copy-paste"):
-        // dropFirst skips the value the subscription replays at init, so launch
-        // itself doesn't look like an interaction
-        forwarders.append(converter.$busy.dropFirst().sink { [weak self] _ in
-            self?.activity.note()
-        })
-        engine.onFinish = {
-            MediaPauser.pauseIfEnabled() // silence first, then our alert
-            // the finish sound plays EXACTLY ONCE — no repeat timer. The blink
-            // (bell + digits) carries the "still finished" cue until the panel
-            // is opened (acknowledged), reset, or a new start.
-            Alerts.fire(mode: AlertMode.current, categoryID: ReminderScheduler.timerCategoryID)
-        }
-        NotificationCenter.default.addObserver(forName: ModuleActivation.timerPlusFiveRequested, object: nil, queue: .main) { [weak self] _ in
-            // +5 on the expiry banner: a fresh five-minute countdown, not an
-            // extension of a finished one — the clock already said its piece.
-            MainActor.assumeIsolated {
-                guard let self, !self.engine.isStopwatch else { return }
-                // A banner tapped late must not wipe a countdown the user
-                // has already started again by hand.
-                guard self.engine.state != .running, self.engine.state != .paused else { return }
-                self.engine.setDuration(5 * 60)
-                self.engine.start()
-            }
-        }
-        engine.onPhaseChange = { nextIsWork in
-            let lang = L10n.current
-            Alerts.fire(
-                mode: AlertMode.current,
-                title: L10n.t(nextIsWork ? .workLabel : .restLabel, lang)
-            )
-        }
     }
 
     private func panelModuleChanged() {
         barChanged.send()
-        if redraw.ticks() { objectWillChange.send() }
-    }
-
-    private func windowModuleChanged() {
-        barChanged.send()
-        objectWillChange.send()
-    }
-
-    /// SPEC: docs/spec.md — "What a running clock costs".
-    private func clockStateChanged() {
-        let now = engine.signature
-        guard now != lastClockSignature else { return }
-        lastClockSignature = now
         if redraw.ticks() { objectWillChange.send() }
     }
 

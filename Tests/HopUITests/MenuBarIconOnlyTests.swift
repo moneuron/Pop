@@ -1,13 +1,15 @@
 import AppKit
-import XCTest
+import Foundation
+import HopCore
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class MenuBarIconOnlyTests: XCTestCase {
-    func testIconOnlyClearsMarksAndClockAndRestoresCurrentState() throws {
+final class MenuBarIconOnlyTests {
+    @Test func testIconOnlyClearsMarksAndReadingsAndRestoresCurrentState() throws {
         let defaults = UserDefaults.standard
-        let keys = ["menuBarIconOnly", SettingsKey.showMenuBarCountdown,
-                    "debugRedBadgeAlways", SettingsKey.vpnMenuBarMark]
+        let keys = ["menuBarIconOnly", SettingsKey.menuBarReadings, SettingsKey.vpnMenuBarMark]
         let saved = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, saved) {
@@ -16,52 +18,39 @@ final class MenuBarIconOnlyTests: XCTestCase {
             }
         }
         defaults.removeObject(forKey: "menuBarIconOnly")
-        defaults.set(true, forKey: SettingsKey.showMenuBarCountdown)
-        defaults.set(true, forKey: "debugRedBadgeAlways")
         defaults.set(true, forKey: SettingsKey.vpnMenuBarMark)
+        var readings = MenuBarReadings()
+        readings.enabled = [.awake]
+        defaults.set(readings.encoded, forKey: SettingsKey.menuBarReadings)
+
         let model = AppModel(preview: true)
-        model.engine.onFinish = nil
-        model.engine.start()
-        defer { model.engine.reset() }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         defer { NSStatusBar.system.removeStatusItem(item) }
-        let button = try XCTUnwrap(item.button)
+        let button = try #require(item.button)
         let controller = StatusItemController(model: model, statusItem: item)
         controller.refreshButton()
-        XCTAssertFalse(try XCTUnwrap(button.image).isTemplate)
-        XCTAssertFalse(button.title.isEmpty)
+        let initialImage = try #require(button.image)
+        #expect(!initialImage.isTemplate)
+        #expect(!(button.title.isEmpty))
 
         defaults.set(true, forKey: "menuBarIconOnly")
         controller.refreshButton()
-        XCTAssertTrue(button.image === MenuBarIcon.plainDialTemplate)
-        XCTAssertEqual(button.title, "")
-        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(button.image?.tiffRepresentation)))
+        #expect(button.image === MenuBarIcon.plainDialTemplate)
+        #expect(button.title == "")
+        let tiff = try #require(button.image?.tiffRepresentation)
+        let bitmap = try #require(NSBitmapImageRep(data: tiff))
         let leftBand = Int(CGFloat(bitmap.pixelsWide) * 4 / MenuBarIcon.canvasSize.width)
         let hasLeftDecoration = (0..<leftBand).contains { x in
             (0..<bitmap.pixelsHigh).contains { y in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.05 }
         }
-        XCTAssertFalse(hasLeftDecoration, "Icon-only mode must remove the Dev mark as well as module marks")
-        XCTAssertEqual(model.engine.state, .running)
-        XCTAssertTrue(defaults.bool(forKey: SettingsKey.showMenuBarCountdown))
-        XCTAssertTrue(defaults.bool(forKey: SettingsKey.vpnMenuBarMark))
+        #expect(!(hasLeftDecoration), "Icon-only mode must remove the Dev mark as well as module marks")
+        #expect(model.keepAwake.isActive)
+        #expect(defaults.bool(forKey: SettingsKey.vpnMenuBarMark))
 
-        model.engine.pause()
         defaults.set(false, forKey: "menuBarIconOnly")
         controller.refreshButton()
-        XCTAssertFalse(try XCTUnwrap(button.image).isTemplate)
-        XCTAssertFalse(button.title.isEmpty)
-        XCTAssertEqual(model.engine.state, .paused)
-
-        defaults.set(true, forKey: "menuBarIconOnly")
-        model.engine.reset()
-        model.engine.setDuration(0)
-        model.engine.start()
-        XCTAssertEqual(model.engine.state, .finished)
-        controller.refreshButton()
-        XCTAssertTrue(button.image === MenuBarIcon.plainDialTemplate)
-        XCTAssertEqual(button.title, "")
-        defaults.set(false, forKey: "menuBarIconOnly")
-        controller.refreshButton()
-        XCTAssertFalse(try XCTUnwrap(button.image).isTemplate)
+        let restoredImage = try #require(button.image)
+        #expect(!restoredImage.isTemplate)
+        #expect(!(button.title.isEmpty))
     }
 }

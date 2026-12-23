@@ -1,8 +1,10 @@
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class LaunchAtLoginTests: XCTestCase {
+final class LaunchAtLoginTests {
     private final class System: @unchecked Sendable {
         private let lock = NSLock()
         private var value = false
@@ -24,30 +26,30 @@ final class LaunchAtLoginTests: XCTestCase {
         }
     }
 
-    func testTheSwitchStateIsPublishedBeforeTheSystemAnswers() async {
+    @Test func testTheSwitchStateIsPublishedBeforeTheSystemAnswers() async {
         let system = System()
         let login = LaunchAtLogin(isEnabled: { system.enabled }, apply: { try system.write($0) })
         system.blockFirstWrite = true
         let task = Task { await login.set(true) }
         while !system.firstWriteStarted { await Task.yield() }
-        XCTAssertEqual(login.known, true)
-        XCTAssertFalse(system.enabled)
+        #expect(login.known == true)
+        #expect(!(system.enabled))
         system.releaseFirstWrite.signal()
         let result = await task.value
-        XCTAssertEqual(result, true)
-        XCTAssertTrue(system.enabled)
+        #expect(result == true)
+        #expect(system.enabled)
     }
 
-    func testARefusedChangeReportsTheActualState() async {
+    @Test func testARefusedChangeReportsTheActualState() async {
         let system = System()
         system.failWrites = true
         let login = LaunchAtLogin(isEnabled: { system.enabled }, apply: { try system.write($0) })
         let result = await login.set(true)
-        XCTAssertEqual(result, false)
-        XCTAssertEqual(login.known, false)
+        #expect(result == false)
+        #expect(login.known == false)
     }
 
-    func testAnObsoleteReplyNeverOverwritesANewerChange() async {
+    @Test func testAnObsoleteReplyNeverOverwritesANewerChange() async {
         let system = System()
         system.blockFirstWrite = true
         let login = LaunchAtLogin(isEnabled: { system.enabled }, apply: { try system.write($0) })
@@ -58,8 +60,8 @@ final class LaunchAtLoginTests: XCTestCase {
         system.releaseFirstWrite.signal()
         let firstResult = await first.value
         let secondResult = await second.value
-        XCTAssertNil(firstResult)
-        XCTAssertEqual(secondResult, false)
-        XCTAssertEqual(login.known, false)
+        #expect((firstResult) == nil)
+        #expect(secondResult == false)
+        #expect(login.known == false)
     }
 }

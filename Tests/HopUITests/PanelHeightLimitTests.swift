@@ -1,52 +1,54 @@
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
-final class PanelHeightLimitTests: XCTestCase {
-    func testPanelIsMeasuredAgainstTheScreenOfItsIcon() {
-        XCTAssertEqual(PanelHeightLimit.screenVisibleHeight(
-            iconVisible: true, iconScreen: 847, primaryScreen: 1410), 847)
+@Suite(.serialized)
+final class PanelHeightLimitTests {
+    @Test func testPanelIsMeasuredAgainstTheScreenOfItsIcon() {
+        #expect(PanelHeightLimit.screenVisibleHeight(
+            iconVisible: true, iconScreen: 847, primaryScreen: 1410) == 847)
     }
 
-    func testHiddenIconOpensThePanelOnThePrimaryScreen() {
-        XCTAssertEqual(PanelHeightLimit.screenVisibleHeight(
-            iconVisible: false, iconScreen: 847, primaryScreen: 1410), 1410)
+    @Test func testHiddenIconOpensThePanelOnThePrimaryScreen() {
+        #expect(PanelHeightLimit.screenVisibleHeight(
+            iconVisible: false, iconScreen: 847, primaryScreen: 1410) == 1410)
     }
 
-    func testIconWithoutAScreenFallsBackToThePrimaryOne() {
-        XCTAssertEqual(PanelHeightLimit.screenVisibleHeight(
-            iconVisible: true, iconScreen: nil, primaryScreen: 1410), 1410)
+    @Test func testIconWithoutAScreenFallsBackToThePrimaryOne() {
+        #expect(PanelHeightLimit.screenVisibleHeight(
+            iconVisible: true, iconScreen: nil, primaryScreen: 1410) == 1410)
     }
 
-    func testCeilingLeavesTheMarginBelowTheMenuBar() {
-        XCTAssertEqual(PanelHeightLimit.ceiling(screenVisibleHeight: 1410), 1378)
+    @Test func testCeilingLeavesTheMarginBelowTheMenuBar() {
+        #expect(PanelHeightLimit.ceiling(screenVisibleHeight: 1410) == 1378)
     }
 
-    func testCeilingWithoutAScreenFallsBackToASmallOne() {
-        XCTAssertEqual(PanelHeightLimit.ceiling(screenVisibleHeight: nil), 768)
+    @Test func testCeilingWithoutAScreenFallsBackToASmallOne() {
+        #expect(PanelHeightLimit.ceiling(screenVisibleHeight: nil) == 768)
     }
 
-    func testPanelTallerThanItsScreenIsCutToTheCeiling() {
+    @Test func testPanelTallerThanItsScreenIsCutToTheCeiling() {
         let asked = CGSize(width: 368, height: 2174)
         let clamped = PanelHeightLimit.clamp(asked, screenVisibleHeight: 1410)
-        XCTAssertEqual(clamped, CGSize(width: 368, height: 1378))
+        #expect(clamped == CGSize(width: 368, height: 1378))
     }
 
-    func testPanelThatFitsKeepsItsSize() {
+    @Test func testPanelThatFitsKeepsItsSize() {
         let asked = CGSize(width: 368, height: 540)
-        XCTAssertEqual(PanelHeightLimit.clamp(asked, screenVisibleHeight: 1410), asked)
+        #expect(PanelHeightLimit.clamp(asked, screenVisibleHeight: 1410) == asked)
     }
 
-    func testSizeIsUntouchedWhileNoScreenIsRecorded() {
+    @Test func testSizeIsUntouchedWhileNoScreenIsRecorded() {
         let asked = CGSize(width: 368, height: 2174)
-        XCTAssertEqual(PanelHeightLimit.clamp(asked, screenVisibleHeight: nil), asked)
+        #expect(PanelHeightLimit.clamp(asked, screenVisibleHeight: nil) == asked)
     }
 
-    func testClipboardCeilingFollowsThePanelScreenNotTheTallerOne() {
-        XCTAssertEqual(PanelHeightLimit.clipboardCeiling(screenVisibleHeight: 870), 310)
-        XCTAssertEqual(PanelHeightLimit.clipboardCeiling(screenVisibleHeight: 1410), 430)
+    @Test func testClipboardCeilingFollowsThePanelScreenNotTheTallerOne() {
+        #expect(PanelHeightLimit.clipboardCeiling(screenVisibleHeight: 870) == 310)
+        #expect(PanelHeightLimit.clipboardCeiling(screenVisibleHeight: 1410) == 430)
     }
 
-    func testClipboardCeilingNeverDropsBelowAFewRows() {
-        XCTAssertEqual(PanelHeightLimit.clipboardCeiling(screenVisibleHeight: 600), 208)
+    @Test func testClipboardCeilingNeverDropsBelowAFewRows() {
+        #expect(PanelHeightLimit.clipboardCeiling(screenVisibleHeight: 600) == 208)
     }
 }

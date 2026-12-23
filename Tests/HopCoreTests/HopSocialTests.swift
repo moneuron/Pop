@@ -1,11 +1,12 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
-final class HopSocialTests: XCTestCase {
-    func testEveryLanguageButRussianShowsInstagramAndX() {
-        XCTAssertEqual(HopSocial.links(forLanguage: "en").map(\.label), ["Instagram", "X"])
-        XCTAssertEqual(HopSocial.links(forLanguage: "de").map(\.url),
-                       ["https://www.instagram.com/hop.tools/", "https://x.com/hoptools"])
-        XCTAssertEqual(HopSocial.links(forLanguage: "ru"), [])
+@Suite(.serialized)
+final class HopSocialTests {
+    @Test func testEveryLanguageButRussianShowsInstagramAndX() {
+        #expect(HopSocial.links(forLanguage: "en").map(\.label) == ["Instagram", "X"])
+        #expect(HopSocial.links(forLanguage: "de").map(\.url) == ["https://www.instagram.com/hop.tools/", "https://x.com/hoptools"])
+        #expect(HopSocial.links(forLanguage: "ru") == [])
     }
 }

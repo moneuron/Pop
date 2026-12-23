@@ -1,7 +1,9 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
-final class AwakeResumeTests: XCTestCase {
+@Suite(.serialized)
+final class AwakeResumeTests {
     private let saved = Date(timeIntervalSince1970: 1_000_000)
 
     private func resume(active: Bool = true, until: Date? = nil, lid: Bool = false) -> AwakeResume {
@@ -9,71 +11,70 @@ final class AwakeResumeTests: XCTestCase {
                     lid: lid, savedAt: saved)
     }
 
-    func testEndlessSessionComesBackAfterTheRelaunch() {
-        XCTAssertEqual(resume().session(now: saved.addingTimeInterval(5)), .endless)
+    @Test func testEndlessSessionComesBackAfterTheRelaunch() {
+        #expect(resume().session(now: saved.addingTimeInterval(5)) == .endless)
     }
 
-    func testTimedSessionKeepsItsOwnEnd() {
+    @Test func testTimedSessionKeepsItsOwnEnd() {
         let end = saved.addingTimeInterval(3 * 3600)
-        XCTAssertEqual(resume(until: end).session(now: saved.addingTimeInterval(5)), .until(end))
+        #expect(resume(until: end).session(now: saved.addingTimeInterval(5)) == .until(end))
     }
 
-    func testSessionThatRanOutDuringTheRelaunchStaysOff() {
+    @Test func testSessionThatRanOutDuringTheRelaunchStaysOff() {
         let end = saved.addingTimeInterval(3)
-        XCTAssertEqual(resume(until: end).session(now: saved.addingTimeInterval(5)), AwakeResume.Session.none)
+        #expect(resume(until: end).session(now: saved.addingTimeInterval(5)) == AwakeResume.Session.none)
     }
 
-    func testNothingComesBackWhenKeepAwakeWasOff() {
-        XCTAssertEqual(resume(active: false, lid: true).session(now: saved.addingTimeInterval(5)),
-                       AwakeResume.Session.none)
+    @Test func testNothingComesBackWhenKeepAwakeWasOff() {
+        #expect(resume(active: false, lid: true).session(now: saved.addingTimeInterval(5)) == AwakeResume.Session.none)
     }
 
-    func testRecordOlderThanTheRelaunchWindowIsIgnored() {
+    @Test func testRecordOlderThanTheRelaunchWindowIsIgnored() {
         let late = saved.addingTimeInterval(AwakeResume.relaunchWindow + 1)
-        XCTAssertEqual(resume().session(now: late), AwakeResume.Session.none)
-        XCTAssertFalse(resume(lid: true).keepsLid(now: late))
+        #expect(resume().session(now: late) == AwakeResume.Session.none)
+        #expect(!(resume(lid: true).keepsLid(now: late)))
     }
 
-    func testRecordFromTheFutureIsIgnored() {
-        XCTAssertEqual(resume().session(now: saved.addingTimeInterval(-60)), AwakeResume.Session.none)
+    @Test func testRecordFromTheFutureIsIgnored() {
+        #expect(resume().session(now: saved.addingTimeInterval(-60)) == AwakeResume.Session.none)
     }
 
-    func testLidModeComesBackOnlyWithItsSession() {
+    @Test func testLidModeComesBackOnlyWithItsSession() {
         let soon = saved.addingTimeInterval(5)
-        XCTAssertTrue(resume(lid: true).keepsLid(now: soon))
-        XCTAssertFalse(resume(lid: false).keepsLid(now: soon))
-        XCTAssertFalse(resume(active: false, lid: true).keepsLid(now: soon))
-        XCTAssertFalse(resume(until: saved.addingTimeInterval(3), lid: true).keepsLid(now: soon))
+        #expect(resume(lid: true).keepsLid(now: soon))
+        #expect(!(resume(lid: false).keepsLid(now: soon)))
+        #expect(!(resume(active: false, lid: true).keepsLid(now: soon)))
+        #expect(!(resume(until: saved.addingTimeInterval(3), lid: true).keepsLid(now: soon)))
     }
 
-    func testRecordSurvivesStorage() throws {
+    @Test func testRecordSurvivesStorage() throws {
         let original = resume(until: saved.addingTimeInterval(900), lid: true)
         let data = try JSONEncoder().encode(original)
-        XCTAssertEqual(try JSONDecoder().decode(AwakeResume.self, from: data), original)
+        #expect(try JSONDecoder().decode(AwakeResume.self, from: data) == original)
     }
-    func testLiveEndlessHandoffSurvivesClockChanges() {
+    @Test func testLiveEndlessHandoffSurvivesClockChanges() {
         var record = resume(lid: true)
         record.handoffID = UUID()
         for now in [saved.addingTimeInterval(-3600), saved.addingTimeInterval(86400)] {
-            XCTAssertEqual(record.session(now: now, liveHandoff: true), .endless)
-            XCTAssertTrue(record.keepsLid(now: now, liveHandoff: true))
-            XCTAssertEqual(record.session(now: now, liveHandoff: false), .none)
+            #expect(record.session(now: now, liveHandoff: true) == .endless)
+            #expect(record.keepsLid(now: now, liveHandoff: true))
+            #expect(record.session(now: now, liveHandoff: false) == .none)
         }
         record.active = false
-        XCTAssertEqual(record.session(now: saved, liveHandoff: true), .none)
+        #expect(record.session(now: saved, liveHandoff: true) == .none)
     }
 
-    func testLegacyRecordDecodesWithoutHandoff() throws {
+    @Test func testLegacyRecordDecodesWithoutHandoff() throws {
         let data = try JSONEncoder().encode(resume(lid: true))
         let decoded = try JSONDecoder().decode(AwakeResume.self, from: data)
-        XCTAssertNil(decoded.handoffID)
-        XCTAssertEqual(decoded.session(now: saved), .endless)
+        #expect((decoded.handoffID) == nil)
+        #expect(decoded.session(now: saved) == .endless)
     }
 
-    func testHandoffIDSurvivesStorage() throws {
+    @Test func testHandoffIDSurvivesStorage() throws {
         var record = resume(lid: true)
         record.handoffID = UUID()
-        XCTAssertEqual(try JSONDecoder().decode(AwakeResume.self, from: JSONEncoder().encode(record)), record)
+        #expect(try JSONDecoder().decode(AwakeResume.self, from: JSONEncoder().encode(record)) == record)
     }
 
 }

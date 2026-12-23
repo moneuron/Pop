@@ -1,40 +1,42 @@
 import AppKit
-import XCTest
+import Foundation
+import Testing
 @testable import Hop
 
+@Suite(.serialized)
 @MainActor
-final class PanelDismissalTests: XCTestCase {
+final class PanelDismissalTests {
     private let panel = NSRect(x: 100, y: 100, width: 360, height: 500)
 
-    func testStatusButtonMouseDownLeavesThePanelForItsMouseUpToggle() {
-        XCTAssertFalse(StatusItemController.shouldClosePopover(
+    @Test func testStatusButtonMouseDownLeavesThePanelForItsMouseUpToggle() {
+        #expect(!(StatusItemController.shouldClosePopover(
             pointer: NSPoint(x: 180, y: 625), panelFrame: panel, explicit: false,
-            statusButtonFrame: NSRect(x: 160, y: 610, width: 40, height: 24)))
+            statusButtonFrame: NSRect(x: 160, y: 610, width: 40, height: 24))))
     }
 
-    func testExplicitIconToggleCanCloseAboveThePanel() {
-        XCTAssertTrue(StatusItemController.shouldClosePopover(
+    @Test func testExplicitIconToggleCanCloseAboveThePanel() {
+        #expect(StatusItemController.shouldClosePopover(
             pointer: NSPoint(x: 180, y: 625), panelFrame: panel, explicit: true,
             statusButtonFrame: NSRect(x: 160, y: 610, width: 40, height: 24)))
     }
 
-    func testTabClickInsidePanelCannotDismissIt() {
-        XCTAssertFalse(StatusItemController.shouldClosePopover(
-            pointer: NSPoint(x: 180, y: 570), panelFrame: panel, explicit: false))
+    @Test func testTabClickInsidePanelCannotDismissIt() {
+        #expect(!(StatusItemController.shouldClosePopover(
+            pointer: NSPoint(x: 180, y: 570), panelFrame: panel, explicit: false)))
     }
 
-    func testClickOutsideStillDismissesPanel() {
-        XCTAssertTrue(StatusItemController.shouldClosePopover(
+    @Test func testClickOutsideStillDismissesPanel() {
+        #expect(StatusItemController.shouldClosePopover(
             pointer: NSPoint(x: 90, y: 570), panelFrame: panel, explicit: false))
     }
 
-    func testExplicitCloseWorksEvenWithPointerInside() {
-        XCTAssertTrue(StatusItemController.shouldClosePopover(
+    @Test func testExplicitCloseWorksEvenWithPointerInside() {
+        #expect(StatusItemController.shouldClosePopover(
             pointer: NSPoint(x: 180, y: 570), panelFrame: panel, explicit: true))
     }
 
-    func testEscapeCanCloseWhilePointerIsInside() {
-        XCTAssertTrue(StatusItemController.shouldClosePopover(
+    @Test func testEscapeCanCloseWhilePointerIsInside() {
+        #expect(StatusItemController.shouldClosePopover(
             pointer: NSPoint(x: 180, y: 570), panelFrame: panel,
             explicit: false, keyboardEvent: true))
     }

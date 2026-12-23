@@ -1,9 +1,11 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
 /// Reading the system's own VPN list. The fixtures are the real output of
 /// `scutil --nc list` on a Mac with two configurations, one of them connected.
-final class VPNConfigurationsTests: XCTestCase {
+@Suite(.serialized)
+final class VPNConfigurationsTests {
 
     private let realOutput = """
     Available network connection services in the current set (*=enabled):
@@ -11,29 +13,29 @@ final class VPNConfigurationsTests: XCTestCase {
     * (Disconnected)   0DDD2941-7A01-42A2-AD64-665126E17353 VPN (com.vanyavpn.macos.client) "Germany"                   [VPN:com.vanyavpn.macos.client]
     """
 
-    func testReadsBothConfigurations() {
+    @Test func testReadsBothConfigurations() {
         let list = VPNConfigurations.parseList(realOutput)
-        XCTAssertEqual(list.count, 2)
-        XCTAssertEqual(list.map(\.name), ["hidemy.name vpn (OpenVPN)", "Germany"])
+        #expect(list.count == 2)
+        #expect(list.map(\.name) == ["hidemy.name vpn (OpenVPN)", "Germany"])
     }
 
-    func testCarriesTheIdentifierTheSystemCommandNeeds() {
+    @Test func testCarriesTheIdentifierTheSystemCommandNeeds() {
         let list = VPNConfigurations.parseList(realOutput)
-        XCTAssertEqual(list.first?.id, "6A7852E0-3E2A-4C8B-82BA-33132F2B3197")
+        #expect(list.first?.id == "6A7852E0-3E2A-4C8B-82BA-33132F2B3197")
     }
 
-    func testCarriesTheOwningApp() {
+    @Test func testCarriesTheOwningApp() {
         let list = VPNConfigurations.parseList(realOutput)
-        XCTAssertEqual(list.first?.bundleIdentifier, "hidemyname.vpn")
-        XCTAssertEqual(list.last?.bundleIdentifier, "com.vanyavpn.macos.client")
+        #expect(list.first?.bundleIdentifier == "hidemyname.vpn")
+        #expect(list.last?.bundleIdentifier == "com.vanyavpn.macos.client")
     }
 
-    func testReadsTheState() {
+    @Test func testReadsTheState() {
         let list = VPNConfigurations.parseList(realOutput)
-        XCTAssertEqual(list.first?.state, .connected)
-        XCTAssertTrue(list.first!.state.isOn)
-        XCTAssertEqual(list.last?.state, .disconnected)
-        XCTAssertFalse(list.last!.state.isOn)
+        #expect(list.first?.state == .connected)
+        #expect(list.first!.state.isOn)
+        #expect(list.last?.state == .disconnected)
+        #expect(!(list.last!.state.isOn))
     }
 
     /// The same Mac after the second service was switched off in the network set:
@@ -44,115 +46,114 @@ final class VPNConfigurationsTests: XCTestCase {
       (Invalid)        0DDD2941-7A01-42A2-AD64-665126E17353 VPN (com.vanyavpn.macos.client) "Germany"                   [VPN:com.vanyavpn.macos.client]
     """
 
-    func testEveryServiceInTheSetIsEnabledByDefault() {
+    @Test func testEveryServiceInTheSetIsEnabledByDefault() {
         let list = VPNConfigurations.parseList(realOutput)
-        XCTAssertTrue(list.allSatisfy(\.isEnabled))
+        #expect(list.allSatisfy { $0.isEnabled })
     }
 
-    func testAServiceHeldOffIsReadAsOffRatherThanBroken() {
+    @Test func testAServiceHeldOffIsReadAsOffRatherThanBroken() {
         let list = VPNConfigurations.parseList(withOneHeldOff)
-        XCTAssertEqual(list.count, 2)
-        XCTAssertTrue(list.first!.isEnabled)
-        XCTAssertFalse(list.last!.isEnabled)
+        #expect(list.count == 2)
+        #expect(list.first!.isEnabled)
+        #expect(!(list.last!.isEnabled))
         // "Invalid" is the system saying it cannot be started, which is what off
         // means here — the row must not show a broken state for it
-        XCTAssertEqual(list.last?.state, .disconnected)
-        XCTAssertFalse(list.last!.state.isOn)
+        #expect(list.last?.state == .disconnected)
+        #expect(!(list.last!.state.isOn))
     }
 
-    func testHeaderAndBlankLinesAreIgnored() {
-        XCTAssertTrue(VPNConfigurations.parseList("").isEmpty)
-        XCTAssertTrue(VPNConfigurations.parseList(
+    @Test func testHeaderAndBlankLinesAreIgnored() {
+        #expect(VPNConfigurations.parseList("").isEmpty)
+        #expect(VPNConfigurations.parseList(
             "Available network connection services in the current set (*=enabled):").isEmpty)
     }
 
-    func testANonVPNServiceIsSkipped() {
+    @Test func testANonVPNServiceIsSkipped() {
         let output = """
         * (Connected)      11111111-2222-4333-8444-555555555555 PPP (ppp) "Dial-up"  [PPP:ppp]
         """
-        XCTAssertTrue(VPNConfigurations.parseList(output).isEmpty)
+        #expect(VPNConfigurations.parseList(output).isEmpty)
     }
 
-    func testAConfigurationWithoutAnAppStillReads() {
+    @Test func testAConfigurationWithoutAnAppStillReads() {
         // a corporate IKEv2 profile has no app behind it
         let output = """
         * (Disconnected)   22222222-3333-4444-8555-666666666666 VPN "Work IKEv2"  [VPN]
         """
         let list = VPNConfigurations.parseList(output)
-        XCTAssertEqual(list.count, 1)
-        XCTAssertEqual(list.first?.name, "Work IKEv2")
-        XCTAssertNil(list.first?.bundleIdentifier)
+        #expect(list.count == 1)
+        #expect(list.first?.name == "Work IKEv2")
+        #expect((list.first?.bundleIdentifier) == nil)
     }
 
-    func testInBetweenStatesAreBusyRatherThanOn() {
+    @Test func testInBetweenStatesAreBusyRatherThanOn() {
         for (word, expected) in [("Connecting", VPNConfiguration.State.connecting),
                                  ("Disconnecting", .disconnecting)] {
             let output = """
             * (\(word))   33333333-4444-4555-8666-777777777777 VPN (x.y) "Any"  [VPN:x.y]
             """
             let state = VPNConfigurations.parseList(output).first?.state
-            XCTAssertEqual(state, expected)
-            XCTAssertTrue(state!.isBusy)
-            XCTAssertFalse(state!.isOn)
+            #expect(state == expected)
+            #expect(state!.isBusy)
+            #expect(!(state!.isOn))
         }
     }
 
     // MARK: - What the row is called
 
-    func testTheAppNameLeadsAndTheConfigurationFollows() {
+    @Test func testTheAppNameLeadsAndTheConfigurationFollows() {
         // the real confusion: the app has its own name while the configuration
         // it created is called "Germany"
         var configuration = VPNConfigurations.parseList(realOutput)[1]
         configuration.appName = "VanyaVPN"
-        XCTAssertEqual(configuration.title, "VanyaVPN")
-        XCTAssertEqual(configuration.subtitle, "Germany")
+        #expect(configuration.title == "VanyaVPN")
+        #expect(configuration.subtitle == "Germany")
     }
 
-    func testWithoutAnAppTheConfigurationNameLeadsAlone() {
+    @Test func testWithoutAnAppTheConfigurationNameLeadsAlone() {
         let configuration = VPNConfigurations.parseList(realOutput)[1]
-        XCTAssertEqual(configuration.title, "Germany")
-        XCTAssertNil(configuration.subtitle)
+        #expect(configuration.title == "Germany")
+        #expect((configuration.subtitle) == nil)
     }
 
-    func testAnAppNamedLikeItsConfigurationIsNotRepeated() {
+    @Test func testAnAppNamedLikeItsConfigurationIsNotRepeated() {
         var configuration = VPNConfigurations.parseList(realOutput)[0]
         configuration.appName = "hidemy.name vpn (OpenVPN)"
-        XCTAssertNil(configuration.subtitle, "the same words twice is noise")
+        #expect((configuration.subtitle) == nil, "the same words twice is noise")
     }
 
-    func testAProtocolNameIsNotWorthARow() {
+    @Test func testAProtocolNameIsNotWorthARow() {
         // "hidemy.name vpn (OpenVPN)" under an app called "hidemy.name VPN" leaves
         // only the protocol, which tells the user nothing they can act on
         var configuration = VPNConfigurations.parseList(realOutput)[0]
         configuration.appName = "hidemy.name VPN"
-        XCTAssertNil(configuration.subtitle)
+        #expect((configuration.subtitle) == nil)
     }
 
-    func testACountrySurvivesTheFilter() {
+    @Test func testACountrySurvivesTheFilter() {
         var configuration = VPNConfigurations.parseList(realOutput)[1]
         configuration.appName = "VanyaVPN"
-        XCTAssertEqual(configuration.subtitle, "Germany")
+        #expect(configuration.subtitle == "Germany")
     }
 
-    func testAProfileNameSurvivesToo() {
+    @Test func testAProfileNameSurvivesToo() {
         var configuration = VPNConfiguration(id: "x", name: "Work Berlin IKEv2",
                                              bundleIdentifier: nil, state: .disconnected)
         configuration.appName = "Corporate"
-        XCTAssertEqual(configuration.subtitle, "Work Berlin")
+        #expect(configuration.subtitle == "Work Berlin")
     }
 
-    func testStatusOutputIsOneWord() {
-        XCTAssertEqual(VPNConfigurations.parseStatus("Connected\nExtended Status <dictionary> {"),
-                       .connected)
-        XCTAssertEqual(VPNConfigurations.parseStatus("Disconnected"), .disconnected)
-        XCTAssertEqual(VPNConfigurations.parseStatus("something else"), .unknown)
+    @Test func testStatusOutputIsOneWord() {
+        #expect(VPNConfigurations.parseStatus("Connected\nExtended Status <dictionary> {") == .connected)
+        #expect(VPNConfigurations.parseStatus("Disconnected") == .disconnected)
+        #expect(VPNConfigurations.parseStatus("something else") == .unknown)
     }
 
-    func testAnUnnamedConfigurationIsSkippedRatherThanShownBlank() {
+    @Test func testAnUnnamedConfigurationIsSkippedRatherThanShownBlank() {
         let output = """
         * (Connected)   44444444-5555-4666-8777-888888888888 VPN (x.y) ""  [VPN:x.y]
         """
-        XCTAssertTrue(VPNConfigurations.parseList(output).isEmpty)
+        #expect(VPNConfigurations.parseList(output).isEmpty)
     }
 
     // MARK: - The tunnel's interface
@@ -173,15 +174,15 @@ final class VPNConfigurationsTests: XCTestCase {
     }
     """
 
-    func testFindsTheInterfaceTheTunnelIsOn() {
-        XCTAssertEqual(VPNConfigurations.interfaceName(in: connectedStatus), "utun4")
+    @Test func testFindsTheInterfaceTheTunnelIsOn() {
+        #expect(VPNConfigurations.interfaceName(in: connectedStatus) == "utun4")
     }
 
-    func testADisconnectedConfigurationHasNoInterface() {
-        XCTAssertNil(VPNConfigurations.interfaceName(in: "Disconnected"))
+    @Test func testADisconnectedConfigurationHasNoInterface() {
+        #expect((VPNConfigurations.interfaceName(in: "Disconnected")) == nil)
     }
 
-    func testAnEmptyInterfaceNameIsNoInterfaceAtAll() {
-        XCTAssertNil(VPNConfigurations.interfaceName(in: "  InterfaceName : "))
+    @Test func testAnEmptyInterfaceNameIsNoInterfaceAtAll() {
+        #expect((VPNConfigurations.interfaceName(in: "  InterfaceName : ")) == nil)
     }
 }

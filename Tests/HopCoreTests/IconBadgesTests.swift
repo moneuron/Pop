@@ -1,286 +1,286 @@
-import XCTest
+import Foundation
+import Testing
 @testable import HopCore
 
 /// The pure composition matrix behind the menu-bar star's corner badges:
 /// app state → the set of decorations to draw. Every single state, the two
 /// same-corner pairs, the alert blink phases, the mono shape mapping and the
 /// impossible-state exclusions are pinned here.
-final class IconBadgesTests: XCTestCase {
+@Suite(.serialized)
+final class IconBadgesTests {
 
     // MARK: - Single states
 
-    func testIdleDrawsNothing() {
+    @Test func testIdleDrawsNothing() {
         let c = IconBadges.compose(IconState())
-        XCTAssertTrue(c.isEmpty)
-        XCTAssertTrue(c.badges.isEmpty)
-        XCTAssertNil(c.torrent)
+        #expect(c.isEmpty)
+        #expect(c.badges.isEmpty)
+        #expect((c.torrent) == nil)
     }
 
-    func testRunningEngineShowsGreenWedge() {
+    @Test func testRunningEngineShowsGreenWedge() {
         let c = IconBadges.compose(IconState(engine: .running))
-        XCTAssertTrue(c.engineTime)
-        XCTAssertFalse(c.taskTime)
-        XCTAssertEqual(c.badges, [.engineTime])
+        #expect(c.engineTime)
+        #expect(!(c.taskTime))
+        #expect(c.badges == [.engineTime])
     }
 
-    func testStopwatchIsTheSameGreenWedgeAsTheTimer() {
+    @Test func testStopwatchIsTheSameGreenWedgeAsTheTimer() {
         // a stopwatch and a countdown both collapse to .running — the star does
         // not distinguish them (the title shows whether the value climbs or falls)
         let timer = IconBadges.compose(IconState(engine: .running))
         let stopwatch = IconBadges.compose(IconState(engine: .running))
-        XCTAssertEqual(timer, stopwatch)
+        #expect(timer == stopwatch)
     }
 
-    func testTrackingShowsDarkGreenWedge() {
+    @Test func testTrackingShowsDarkGreenWedge() {
         let c = IconBadges.compose(IconState(tracking: true))
-        XCTAssertTrue(c.taskTime)
-        XCTAssertFalse(c.engineTime)
-        XCTAssertEqual(c.badges, [.taskTime])
+        #expect(c.taskTime)
+        #expect(!(c.engineTime))
+        #expect(c.badges == [.taskTime])
     }
 
-    func testNoSleepShowsYellowDot() {
+    @Test func testNoSleepShowsYellowDot() {
         let c = IconBadges.compose(IconState(noSleep: true))
-        XCTAssertEqual(c.badges, [.noSleep])
+        #expect(c.badges == [.noSleep])
     }
 
-    func testLidShowsOrangeDot() {
+    @Test func testLidShowsOrangeDot() {
         let c = IconBadges.compose(IconState(lid: true))
-        XCTAssertEqual(c.badges, [.lid])
+        #expect(c.badges == [.lid])
     }
 
-    func testTorrentDownOnly() {
-        XCTAssertEqual(IconBadges.compose(IconState(torrentDown: true)).torrent, .down)
+    @Test func testTorrentDownOnly() {
+        #expect(IconBadges.compose(IconState(torrentDown: true)).torrent == .down)
     }
 
-    func testTorrentUpOnly() {
-        XCTAssertEqual(IconBadges.compose(IconState(torrentUp: true)).torrent, .up)
+    @Test func testTorrentUpOnly() {
+        #expect(IconBadges.compose(IconState(torrentUp: true)).torrent == .up)
     }
 
-    func testTorrentBothDirections() {
-        XCTAssertEqual(
-            IconBadges.compose(IconState(torrentDown: true, torrentUp: true)).torrent, .both)
+    @Test func testTorrentBothDirections() {
+        #expect(IconBadges.compose(IconState(torrentDown: true, torrentUp: true)).torrent == .both)
     }
 
     // MARK: - Wedge suppression (digits are the wedge's twin)
 
-    func testEngineWedgeSuppressedWhenItsTimeIsInTheTitle() {
+    @Test func testEngineWedgeSuppressedWhenItsTimeIsInTheTitle() {
         // countdown digits visible → no redundant green wedge
         let c = IconBadges.compose(IconState(engine: .running, engineTimeInTitle: true))
-        XCTAssertFalse(c.engineTime)
-        XCTAssertTrue(c.isEmpty)
+        #expect(!(c.engineTime))
+        #expect(c.isEmpty)
     }
 
-    func testTaskWedgeSuppressedWhenTaskTimeIsInTheTitle() {
+    @Test func testTaskWedgeSuppressedWhenTaskTimeIsInTheTitle() {
         let c = IconBadges.compose(IconState(tracking: true, taskTimeInTitle: true))
-        XCTAssertFalse(c.taskTime)
+        #expect(!(c.taskTime))
     }
 
-    func testPausedEngineShowsNoWedge() {
+    @Test func testPausedEngineShowsNoWedge() {
         // the wedge is a play triangle — it means "running", never "paused"
         let c = IconBadges.compose(IconState(engine: .paused))
-        XCTAssertFalse(c.engineTime)
-        XCTAssertTrue(c.isEmpty)
+        #expect(!(c.engineTime))
+        #expect(c.isEmpty)
     }
 
-    func testTimerDigitsHiddenButTaskStillShowsItsWedge() {
+    @Test func testTimerDigitsHiddenButTaskStillShowsItsWedge() {
         // this is combined-mock row 1: the timer's value is in the title (its
         // wedge dropped) while the tracker keeps its own corner wedge
         let c = IconBadges.compose(IconState(
             engine: .running, engineTimeInTitle: true, tracking: true))
-        XCTAssertFalse(c.engineTime)
-        XCTAssertTrue(c.taskTime)
-        XCTAssertEqual(c.badges, [.taskTime])
+        #expect(!(c.engineTime))
+        #expect(c.taskTime)
+        #expect(c.badges == [.taskTime])
     }
 
     // MARK: - Same-corner pairs
 
-    func testBothWedgesWhenDigitsAreHidden() {
+    @Test func testBothWedgesWhenDigitsAreHidden() {
         // countdown off: engine + task wedges share the bottom-right corner
         let c = IconBadges.compose(IconState(engine: .running, tracking: true))
-        XCTAssertTrue(c.engineTime)
-        XCTAssertTrue(c.taskTime)
-        XCTAssertEqual(c.badges, [.engineTime, .taskTime])
-        XCTAssertEqual(IconBadge.engineTime.corner, .bottomRight)
-        XCTAssertEqual(IconBadge.taskTime.corner, .bottomRight)
+        #expect(c.engineTime)
+        #expect(c.taskTime)
+        #expect(c.badges == [.engineTime, .taskTime])
+        #expect(IconBadge.engineTime.corner == .bottomRight)
+        #expect(IconBadge.taskTime.corner == .bottomRight)
     }
 
-    func testBothAwakeDotsCanShowTogether() {
+    @Test func testBothAwakeDotsCanShowTogether() {
         // no-sleep and lid are NOT mutually exclusive — both dots line up top-right
         let c = IconBadges.compose(IconState(noSleep: true, lid: true))
-        XCTAssertTrue(c.noSleep)
-        XCTAssertTrue(c.lid)
-        XCTAssertEqual(c.badges, [.noSleep, .lid])
-        XCTAssertEqual(IconBadge.noSleep.corner, .topRight)
-        XCTAssertEqual(IconBadge.lid.corner, .topRight)
+        #expect(c.noSleep)
+        #expect(c.lid)
+        #expect(c.badges == [.noSleep, .lid])
+        #expect(IconBadge.noSleep.corner == .topRight)
+        #expect(IconBadge.lid.corner == .topRight)
     }
 
     // MARK: - Alert blink phases
 
-    func testSteadyAlertLitOnEitherPhase() {
+    @Test func testSteadyAlertLitOnEitherPhase() {
         // monitor red zone burns steadily — lit whether the tick is on or off
-        XCTAssertTrue(IconBadges.compose(IconState(alertSteady: true, blinkOn: true)).alert)
-        XCTAssertTrue(IconBadges.compose(IconState(alertSteady: true, blinkOn: false)).alert)
+        #expect(IconBadges.compose(IconState(alertSteady: true, blinkOn: true)).alert)
+        #expect(IconBadges.compose(IconState(alertSteady: true, blinkOn: false)).alert)
     }
 
-    func testBlinkingAlertFollowsThePhase() {
+    @Test func testBlinkingAlertFollowsThePhase() {
         // an 8h task blinks: lit on the lit phase, gone on the dark phase
-        XCTAssertTrue(IconBadges.compose(IconState(alertBlinking: true, blinkOn: true)).alert)
-        XCTAssertFalse(IconBadges.compose(IconState(alertBlinking: true, blinkOn: false)).alert)
+        #expect(IconBadges.compose(IconState(alertBlinking: true, blinkOn: true)).alert)
+        #expect(!(IconBadges.compose(IconState(alertBlinking: true, blinkOn: false)).alert))
     }
 
-    func testSteadySourceKeepsBlinkingSourceLitOnTheDarkPhase() {
+    @Test func testSteadySourceKeepsBlinkingSourceLitOnTheDarkPhase() {
         let c = IconBadges.compose(IconState(
             alertSteady: true, alertBlinking: true, blinkOn: false))
-        XCTAssertTrue(c.alert)
+        #expect(c.alert)
     }
 
-    func testNoAlertWhenNeitherSourceActive() {
-        XCTAssertFalse(IconBadges.compose(IconState(blinkOn: true)).alert)
+    @Test func testNoAlertWhenNeitherSourceActive() {
+        #expect(!(IconBadges.compose(IconState(blinkOn: true)).alert))
     }
 
     // MARK: - Mono shape mapping
 
-    func testMonoShapeMappingIsFixed() {
+    @Test func testMonoShapeMappingIsFixed() {
         // first mark of each pair filled, second outline — so colour-off keeps
         // the two same-corner marks distinct
-        XCTAssertTrue(IconBadge.noSleep.monoFilled)
-        XCTAssertFalse(IconBadge.lid.monoFilled)
-        XCTAssertTrue(IconBadge.engineTime.monoFilled)
-        XCTAssertFalse(IconBadge.taskTime.monoFilled)
-        XCTAssertTrue(IconBadge.alert.monoFilled)
+        #expect(IconBadge.noSleep.monoFilled)
+        #expect(!(IconBadge.lid.monoFilled))
+        #expect(IconBadge.engineTime.monoFilled)
+        #expect(!(IconBadge.taskTime.monoFilled))
+        #expect(IconBadge.alert.monoFilled)
     }
 
-    func testColoredFlagPassesThrough() {
-        XCTAssertTrue(IconBadges.compose(IconState(colored: true)).colored)
-        XCTAssertFalse(IconBadges.compose(IconState(colored: false)).colored)
+    @Test func testColoredFlagPassesThrough() {
+        #expect(IconBadges.compose(IconState(colored: true)).colored)
+        #expect(!(IconBadges.compose(IconState(colored: false)).colored))
     }
 
     // MARK: - Worst case — every corner occupied
 
-    func testEveryCornerAtOnce() {
+    @Test func testEveryCornerAtOnce() {
         // combined-mock worst case: "!" + two dots + two wedges + both arrows
         let c = IconBadges.compose(IconState(
             engine: .running, tracking: true,
             noSleep: true, lid: true,
             alertSteady: true, blinkOn: true,
             torrentDown: true, torrentUp: true))
-        XCTAssertEqual(Set(c.badges), Set([.alert, .noSleep, .lid, .engineTime, .taskTime]))
-        XCTAssertEqual(c.torrent, .both)
-        XCTAssertFalse(c.isEmpty)
+        #expect(Set(c.badges) == Set([.alert, .noSleep, .lid, .engineTime, .taskTime]))
+        #expect(c.torrent == .both)
+        #expect(!(c.isEmpty))
         // one attention mark, two top dots, two bottom wedges — never more
-        XCTAssertEqual(c.badges.filter { $0.corner == .topLeft }.count, 1)
-        XCTAssertEqual(c.badges.filter { $0.corner == .topRight }.count, 2)
-        XCTAssertEqual(c.badges.filter { $0.corner == .bottomRight }.count, 2)
+        #expect(c.badges.filter { $0.corner == .topLeft }.count == 1)
+        #expect(c.badges.filter { $0.corner == .topRight }.count == 2)
+        #expect(c.badges.filter { $0.corner == .bottomRight }.count == 2)
     }
 
     // MARK: - Reminder mark (top-left, beside the "!")
 
-    func testReminderMarkAppearsAloneInTheTopLeft() {
+    @Test func testReminderMarkAppearsAloneInTheTopLeft() {
         let c = IconBadges.compose(IconState(reminderUnseen: true))
-        XCTAssertTrue(c.reminder)
-        XCTAssertFalse(c.alert)
-        XCTAssertEqual(c.badges, [.reminder])
-        XCTAssertFalse(c.isEmpty)
+        #expect(c.reminder)
+        #expect(!(c.alert))
+        #expect(c.badges == [.reminder])
+        #expect(!(c.isEmpty))
     }
 
-    func testReminderMarkPairsWithTheAlertAndIsDrawnAfterIt() {
+    @Test func testReminderMarkPairsWithTheAlertAndIsDrawnAfterIt() {
         let c = IconBadges.compose(IconState(alertSteady: true, reminderUnseen: true))
-        XCTAssertEqual(c.badges, [.alert, .reminder],
-                       "the ! keeps the corner; the informational dot sits beside it")
+        #expect((c.badges) == ([.alert, .reminder]), "the ! keeps the corner; the informational dot sits beside it")
     }
 
-    func testReminderMarkIsAnOutlineShapeInMonochrome() {
+    @Test func testReminderMarkIsAnOutlineShapeInMonochrome() {
         // the "!" is the filled mark in this corner, so the dot must differ by shape
-        XCTAssertFalse(IconBadge.reminder.monoFilled)
-        XCTAssertEqual(IconBadge.reminder.corner, .topLeft)
+        #expect(!(IconBadge.reminder.monoFilled))
+        #expect(IconBadge.reminder.corner == .topLeft)
     }
 
-    func testNoReminderMarkWithoutAnUnseenFiring() {
+    @Test func testNoReminderMarkWithoutAnUnseenFiring() {
         let c = IconBadges.compose(IconState())
-        XCTAssertFalse(c.reminder)
-        XCTAssertTrue(c.isEmpty)
+        #expect(!(c.reminder))
+        #expect(c.isEmpty)
     }
 
     // MARK: - VPN light (bottom-left)
 
-    func testVPNLightShowsWhileATunnelIsUp() {
+    @Test func testVPNLightShowsWhileATunnelIsUp() {
         let c = IconBadges.compose(IconState(vpn: .up))
-        XCTAssertEqual(c.vpn, .up)
-        XCTAssertEqual(c.badges, [.vpn])
-        XCTAssertEqual(IconBadge.vpn.corner, .bottomLeft)
-        XCTAssertFalse(c.isEmpty)
+        #expect(c.vpn == .up)
+        #expect(c.badges == [.vpn])
+        #expect(IconBadge.vpn.corner == .bottomLeft)
+        #expect(!(c.isEmpty))
     }
 
-    func testVPNLightSharesItsCornerWithTheTorrentArrows() {
+    @Test func testVPNLightSharesItsCornerWithTheTorrentArrows() {
         let c = IconBadges.compose(IconState(vpn: .up, torrentDown: true))
-        XCTAssertEqual(c.vpn, .up)
-        XCTAssertEqual(c.torrent, .down)
+        #expect(c.vpn == .up)
+        #expect(c.torrent == .down)
     }
 
-    func testNoVPNLightWithoutAConnection() {
-        XCTAssertNil(IconBadges.compose(IconState()).vpn)
+    @Test func testNoVPNLightWithoutAConnection() {
+        #expect((IconBadges.compose(IconState()).vpn) == nil)
     }
 
-    func testVPNLightStaysFilledInMonochrome() {
+    @Test func testVPNLightStaysFilledInMonochrome() {
         // the bottom-left corner has no second dot to tell it apart from
-        XCTAssertTrue(IconBadge.vpn.monoFilled)
+        #expect(IconBadge.vpn.monoFilled)
     }
 
-    func testStalledTunnelTakesTheSameCornerAsALiveOne() {
+    @Test func testStalledTunnelTakesTheSameCornerAsALiveOne() {
         let c = IconBadges.compose(IconState(vpn: .stalled))
-        XCTAssertEqual(c.vpn, .stalled)
-        XCTAssertEqual(c.badges, [.vpnStalled])
-        XCTAssertEqual(IconBadge.vpnStalled.corner, .bottomLeft)
-        XCTAssertFalse(c.isEmpty)
+        #expect(c.vpn == .stalled)
+        #expect(c.badges == [.vpnStalled])
+        #expect(IconBadge.vpnStalled.corner == .bottomLeft)
+        #expect(!(c.isEmpty))
     }
 
-    func testStalledTunnelBecomesARingInMonochrome() {
+    @Test func testStalledTunnelBecomesARingInMonochrome() {
         // orange has nothing to say in a monochrome bar, so the shape carries it
-        XCTAssertFalse(IconBadge.vpnStalled.monoFilled)
-        XCTAssertTrue(IconBadge.vpn.monoFilled)
+        #expect(!(IconBadge.vpnStalled.monoFilled))
+        #expect(IconBadge.vpn.monoFilled)
     }
 
-    func testTheVPNLightIsNeverBothAtOnce() {
+    @Test func testTheVPNLightIsNeverBothAtOnce() {
         // one value, not two flags: the light says exactly one thing per frame
-        XCTAssertEqual(IconBadges.compose(IconState(vpn: .stalled)).badges.count, 1)
-        XCTAssertEqual(IconBadges.compose(IconState(vpn: .up)).badges.count, 1)
+        #expect(IconBadges.compose(IconState(vpn: .stalled)).badges.count == 1)
+        #expect(IconBadges.compose(IconState(vpn: .up)).badges.count == 1)
     }
 
-    func testReminderMarkDoesNotBlinkWithTheAlert() {
+    @Test func testReminderMarkDoesNotBlinkWithTheAlert() {
         // the "!" is on its dark blink phase; the reminder dot is steady
         let c = IconBadges.compose(IconState(alertBlinking: true, blinkOn: false,
                                              reminderUnseen: true))
-        XCTAssertFalse(c.alert)
-        XCTAssertTrue(c.reminder)
+        #expect(!(c.alert))
+        #expect(c.reminder)
     }
-    func testOutputMixerHasAnIndependentNeutralSpeaker() {
+    @Test func testOutputMixerHasAnIndependentNeutralSpeaker() {
         let composition = IconBadges.compose(IconState(outputMix: true, vpn: .up, torrentDown: true))
-        XCTAssertTrue(composition.outputMix)
-        XCTAssertTrue(composition.badges.contains(.outputMix))
-        XCTAssertEqual(composition.vpn, .up)
-        XCTAssertEqual(composition.torrent, .down)
-        XCTAssertFalse(composition.isEmpty)
-        XCTAssertFalse(IconBadge.outputMix.monoFilled)
-        XCTAssertFalse(IconBadges.compose(IconState()).outputMix)
-        XCTAssertTrue(IconBadges.compose(IconState()).isEmpty)
+        #expect(composition.outputMix)
+        #expect(composition.badges.contains(.outputMix))
+        #expect(composition.vpn == .up)
+        #expect(composition.torrent == .down)
+        #expect(!(composition.isEmpty))
+        #expect(!(IconBadge.outputMix.monoFilled))
+        #expect(!(IconBadges.compose(IconState()).outputMix))
+        #expect(IconBadges.compose(IconState()).isEmpty)
     }
 
-    func testInputAndOutputMixerIndicatorsAreIndependentInBothPalettes() {
+    @Test func testInputAndOutputMixerIndicatorsAreIndependentInBothPalettes() {
         for colored in [true, false] {
             for input in [true, false] {
                 for output in [true, false] {
                     let composition = IconBadges.compose(IconState(outputMix: output, inputMix: input, colored: colored))
-                    XCTAssertEqual(composition.inputMix, input)
-                    XCTAssertEqual(composition.outputMix, output)
-                    XCTAssertEqual(composition.badges.contains(.inputMix), input)
-                    XCTAssertEqual(composition.badges.contains(.outputMix), output)
-                    XCTAssertEqual(composition.isEmpty, !input && !output)
+                    #expect(composition.inputMix == input)
+                    #expect(composition.outputMix == output)
+                    #expect(composition.badges.contains(.inputMix) == input)
+                    #expect(composition.badges.contains(.outputMix) == output)
+                    #expect(composition.isEmpty == (!input && !output))
                 }
             }
         }
-        XCTAssertEqual(IconBadge.inputMix.corner, .centerRight)
-        XCTAssertEqual(IconBadge.outputMix.corner, .centerRight)
-        XCTAssertFalse(IconBadge.inputMix.monoFilled)
+        #expect(IconBadge.inputMix.corner == .centerRight)
+        #expect(IconBadge.outputMix.corner == .centerRight)
+        #expect(!(IconBadge.inputMix.monoFilled))
     }
 
 }

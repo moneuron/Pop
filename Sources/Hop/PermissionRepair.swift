@@ -9,12 +9,10 @@ enum PermissionRepair {
 
     enum Service: String {
         case accessibility = "Accessibility"
-        case screenCapture = "ScreenCapture"
 
         var isGranted: Bool {
             switch self {
             case .accessibility: return AXIsProcessTrusted()
-            case .screenCapture: return CGPreflightScreenCaptureAccess()
             }
         }
     }
@@ -22,7 +20,6 @@ enum PermissionRepair {
     private static func settingsURL(_ service: Service) -> String {
         switch service {
         case .accessibility: return KeyboardLockController.privacySettingsURL
-        case .screenCapture: return ScreenTextController.privacySettingsURL
         }
     }
 
@@ -43,11 +40,6 @@ enum PermissionRepair {
     /// A "grant access" button, which asks as often as it is pressed.
     static func askByHand(_ service: Service) {
         ask(service, .button)
-    }
-
-    /// SPEC: docs/spec.md — "Screen recording is asked for before a module that reads the screen opens".
-    static func askForTheScreen() {
-        ask(.screenCapture, .screenModule)
     }
 
     private static func ask(_ service: Service, _ trigger: PermissionAsk.Trigger) {
@@ -84,7 +76,7 @@ enum PermissionRepair {
         guard !defaults.bool(forKey: resetKey) else { return }
         defaults.set(true, forKey: resetKey)
         reset("All", bundleID: bundleID)
-        droppedThisRun = [.accessibility, .screenCapture]
+        droppedThisRun = [.accessibility]
         AccessibilityWatch.forgetGrant()
     }
 
@@ -112,8 +104,6 @@ enum PermissionRepair {
         case .accessibility:
             let prompt = [kAXTrustedCheckOptionPrompt.takeRetainedValue() as String: true] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(prompt)
-        case .screenCapture:
-            _ = CGRequestScreenCaptureAccess()
         }
     }
 }
