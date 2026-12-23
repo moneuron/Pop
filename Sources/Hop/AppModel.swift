@@ -41,7 +41,7 @@ final class AppModel: ObservableObject {
         let uninstallBusy = uninstall.state == .scanning || uninstall.state == .working
         return timerBusy || (keepAwake.isActive && keepAwake.until != nil) || tracker.isTracking || converter.busy || archiveBusy
             || speedTest.isRunning || screenText.isBusy || captureBusy || annotate.isUp || keyboardLock.isLocked
-            || uninstallBusy || torrent.busyForUpdate || CoolingController.shared.blocksUpdates
+            || uninstallBusy || torrent.busyForUpdate
     }
 
     /// Last time the user actively touched Hop. The updater installs a found
@@ -99,7 +99,6 @@ final class AppModel: ObservableObject {
     var panelContentSizeWillChange: ((CGSize) -> Void)?
     /// Open the standalone settings window.
     var openSettingsWindow: (() -> Void)?
-    var openCoolingWindow: (() -> Void)?
     /// Open the standalone converter window.
     var openConverterWindow: (() -> Void)?
     /// Open the standalone archive window — a drop target that survives a drag,

@@ -169,7 +169,6 @@ struct PanelView: View {
     @AppStorage("featureSeen.prompter260") private var prompterFeatureSeen = false
     /// The one permission three modules share.
     @ObservedObject private var permissions = AccessibilityWatch.shared
-    @State private var hardwareIssue: HardwarePermissionIssue?
     /// Release card: read so SwiftUI re-renders the moment it is dismissed.
     @AppStorage("newsSeen.1.9") private var news19Seen = false
     @AppStorage("newsSeen.1.9.1") private var news191Seen = false
@@ -1414,22 +1413,13 @@ struct PanelView: View {
     /// switch. The bottom padding reproduces the 16pt gap the old single VStack
     /// kept between the header and the first module (it was the VStack spacing).
     private var hasPanelChrome: Bool {
-        tabsModel.tabs.count > 1 || permissions.showsBanner || hardwareIssue != nil || pendingAnnouncement != nil
+        tabsModel.tabs.count > 1 || permissions.showsBanner || pendingAnnouncement != nil
             || pendingRelease != nil || showsTrackerOverrun || donateBannerDue
     }
 
     private var chrome: some View {
         VStack(spacing: 16) {
             permissionBanner
-            if let hardwareIssue {
-                HardwarePermissionBanner(issue: hardwareIssue, lang: lang) {
-                    switch hardwareIssue {
-                    case .missing, .approval: CoolingController.shared.requestPermission()
-                    case .unavailable: model.openCoolingWindow?()
-                    case .connection: CoolingController.shared.reconnect()
-                    }
-                }
-            }
             featureBanner
             newsBanner
             donateBanner
@@ -1440,11 +1430,7 @@ struct PanelView: View {
         // that one as granted before and after the repair.
         .onAppear {
             permissions.refresh()
-            CoolingController.shared.checkPermissions()
             if permissions.alert == .stale { model.keyboardLock.remeasure() }
-        }
-        .onReceive(CoolingController.shared.$permissionIssue) { issue in
-            if !Snapshot.active { hardwareIssue = issue }
         }
         .padding(.horizontal, 14)
         .padding(.top, 18)
@@ -3657,8 +3643,7 @@ struct PanelView: View {
                              closePanel: { model.closePanel?() })
                 .id(model.themeVersion)
         case "system":
-            StatsView(stats: model.stats, cooling: .shared, lang: lang, preview: !previewModules.isEmpty,
-                      openCooling: { model.openCoolingWindow?() })
+            StatsView(stats: model.stats, lang: lang, preview: !previewModules.isEmpty)
                 .id(model.themeVersion)
         case "tracker":
             TrackerView(tracker: model.tracker, lang: lang,
@@ -4093,9 +4078,6 @@ struct PanelView: View {
                 .accessibilityIdentifier("hop.awake.lid")
                 .accessibilityValue(t(awake.pendingLidTarget.map { $0 ? L10nKey.awakeLidEnabling : .awakeLidDisabling } ?? .awakeLid))
                 .padding(.leading, 1)
-            }
-            if let failure = awake.lidFailure {
-                AwakeLidFailureView(reason: failure, lang: lang)
             }
         }
     }
@@ -4812,9 +4794,14 @@ struct PanelView: View {
                 .font(Theme.font(.body))
                 .foregroundStyle(Theme.textPrimary)
             Spacer()
-            CoolingSettingsLink(title: t(.trackerExportButton), action: exportTrackerHistory,
-                                glyph: #"<path d="M7 2v9M3.5 7.5 7 11l3.5-3.5"/>"#,
-                                identifier: "hop.tracker.export")
+            Button(t(.trackerExportButton), action: exportTrackerHistory)
+                .buttonStyle(.plain)
+                .font(Theme.font(.caption, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Theme.fieldBg, in: RoundedRectangle(cornerRadius: 6))
+                .accessibilityIdentifier("hop.tracker.export")
                 .fixedSize()
                 .disabled(model.tracker.engine.data.intervals.isEmpty && model.tracker.engine.data.corrections.isEmpty)
         }
@@ -5995,13 +5982,6 @@ struct PanelView: View {
 
     private var thresholdsSection: some View {
         VStack(spacing: 12) {
-
-            HStack {
-                CoolingSettingsLink(title: t(.coolingTitle), action: { model.openCoolingWindow?() })
-                    .fixedSize()
-                Spacer()
-                Theme.MiniSwitch(isOn: $monitorCoolingVisible)
-            }
 
             HStack {
                 Text(t(.monitorColorLabel))

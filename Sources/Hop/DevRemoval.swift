@@ -1,6 +1,5 @@
 import Foundation
 import HopCore
-import HopHardwareKit
 import NetworkExtension
 import ServiceManagement
 import SystemExtensions
@@ -39,7 +38,6 @@ enum DevRemoval {
     private static func run(password: Bool) async -> Bool {
         var system = true
         var filterKept = false
-        system = await step("hardware service") { try await removeHardwareService() } && system
         system = await step("filter configuration") { try await removeFilterConfiguration() } && system
         system = await step("filter extension") {
             guard try DevBuildFootprint.filterActive(in: systemExtensions()) else { return "not installed" }
@@ -81,33 +79,6 @@ enum DevRemoval {
     private static func report(_ name: String, _ result: String) {
         print("remove-dev: \(name): \(result)")
         fflush(stdout)
-    }
-
-    private static func removeHardwareService() async throws -> String? {
-        let service = SystemCoolingService()
-        switch await service.readState() {
-        case .missing: return journalNote("not registered")
-        case .enabled:
-            // Hop Dev has its own journal: only a read, then its own maintenance marker is cleared,
-            // because nobody could clear it after the removal.
-            // A service that cannot be reached is still unregistered; stopping it restores what it changed.
-            guard let status = try? await service.request(.init(.status)) else { break }
-            guard !status.active, !status.restorationPending else { throw HardwareReason.busy }
-            if let transaction = status.maintenanceID {
-                let reply = try await service.request(.init(.finishUpdate, transaction: transaction))
-                guard !reply.maintenance else { throw HardwareReason.busy }
-            }
-        case .approval, .unavailable: break
-        }
-        if await service.readState() != .missing { try await service.unregister() }
-        // Nothing unprivileged can delete the root-owned journal directory, so say so instead of failing.
-        return journalNote(nil)
-    }
-
-    private static func journalNote(_ result: String?) -> String? {
-        let journal = DevBuildFootprint.hardwareJournal
-        guard FileManager.default.fileExists(atPath: journal) else { return result }
-        return "\(result ?? "unregistered"); root-owned \(journal) is left, delete it with sudo rm -r"
     }
 
     private static func removeFilterExtension() async throws -> String? {

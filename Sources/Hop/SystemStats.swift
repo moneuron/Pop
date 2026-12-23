@@ -3,6 +3,11 @@ import Foundation
 import HopCore
 import IOKit
 
+final class TemperatureReader {
+    func read() -> (cpu: Double?, gpu: Double?, ssd: Double?) { (nil, nil, nil) }
+    func allSensors() -> [(String, Double)] { [] }
+}
+
 /// Snapshot of system metrics. Any field can be nil — the sensor is unavailable,
 /// the UI shows "—".
 struct StatsSample {

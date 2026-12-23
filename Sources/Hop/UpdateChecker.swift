@@ -2,7 +2,6 @@ import AppKit
 import CryptoKit
 import Foundation
 import HopCore
-import HopHardwareKit
 
 /// Updates via hop.tools (latest.json + zip + signature):
 /// silent auto-update and manual check. The site is polled hourly; a found
@@ -71,8 +70,6 @@ final class UpdateChecker: ObservableObject {
     var prepareRelaunch: (() throws -> Void)?
     var cancelRelaunch: (() -> Void)?
     var relaunchReady: () -> Bool = { true }
-    var prepareHardwareUpdate: (() async throws -> Void)?
-    var cancelHardwareUpdate: (() async -> Void)?
     private static let previousBundleKey = "previousUpdateBundle"
 
     private var autoUpdateEnabled: Bool {
@@ -91,7 +88,6 @@ final class UpdateChecker: ObservableObject {
     /// later). The next launch sweeps all of them instead.
     private static func cleanupStagingLeftovers() {
         guard let identifier = Bundle.main.bundleIdentifier,
-              HardwareIdentity.applications.contains(identifier),
               let lock = try? AppProcessLock.acquire("application") else { return }
         defer { lock.release() }
         let fm = FileManager.default
@@ -361,8 +357,6 @@ final class UpdateChecker: ObservableObject {
                 _ = try? Self.run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", newApp.path])
                 try Self.run("/usr/bin/ditto", [newApp.path, replacement.path])
                 try Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", replacement.path])
-                guard let team = HardwareIdentity.ownTeam() else { throw HardwareReason.unsignedBuild }
-                try HardwareBundleValidation.validate(replacement, identifier: identifier, team: team)
             }
 
             guard !deferIfBusy(info, manual: manual) else {
@@ -370,11 +364,9 @@ final class UpdateChecker: ObservableObject {
                 try? FileManager.default.removeItem(at: staging)
                 return
             }
-            try await prepareHardwareUpdate?()
             try prepareRelaunch?()
             guard !deferIfBusy(info, manual: manual) else {
                 cancelRelaunch?()
-                await cancelHardwareUpdate?()
                 try? FileManager.default.removeItem(at: replacement)
                 try? FileManager.default.removeItem(at: staging)
                 return
@@ -406,7 +398,6 @@ final class UpdateChecker: ObservableObject {
             UserDefaults.standard.removeObject(forKey: Self.previousBundleKey)
             if let sibling { try? FileManager.default.removeItem(at: sibling) }
             cancelRelaunch?()
-            await cancelHardwareUpdate?()
             status = .failed
             scheduleStatusExpiry()
         }

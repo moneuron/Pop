@@ -36,8 +36,6 @@ struct PermissionsView: View {
     @State private var notificationsGranted: Bool?
     /// SPEC: docs/spec.md — "Permissions (settings window)", the 2s re-read.
     @State private var poll = 0
-    /// SPEC: docs/spec.md — "Permissions (settings window)", system reads stay off the main thread.
-    @ObservedObject private var cooling = CoolingController.shared
     @ObservedObject private var login = LaunchAtLogin.shared
 
     private struct Item: Identifiable {
@@ -111,7 +109,6 @@ struct PermissionsView: View {
             // bundle (a snapshot render, a raw `swift run`), so it is only asked
             // in the real app.
             guard !Snapshot.active else { return }
-            cooling.refreshServiceState()
             await login.read()
             guard Bundle.main.bundleIdentifier != nil else { return }
             let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -120,7 +117,6 @@ struct PermissionsView: View {
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
             guard !Snapshot.active else { return }
             poll &+= 1
-            cooling.refreshServiceState()
             Task { await login.read() }
             guard Bundle.main.bundleIdentifier != nil else { return }
             Task {
@@ -178,12 +174,8 @@ struct PermissionsView: View {
                  granted: Snapshot.active ? true : notificationsGranted,
                  settingsURL: "x-apple.systempreferences:com.apple.preference.notifications",
                  grant: { requestNotifications() }),
-            Item(id: "admin", symbol: "lock", title: .hardwareInstall, body: .hardwareInstallHint,
-                 granted: Snapshot.active ? false : cooling.serviceEnabled, settingsURL: nil,
-                 grant: {
-                     if cooling.approvalRequired { cooling.settings() }
-                     else { cooling.install() }
-                 },
+            Item(id: "admin", symbol: "lock", title: .permAdminTitle, body: .permAdminBody,
+                 granted: nil, settingsURL: nil,
                  revoke: KeepAwakeController.lidRuleInstalled ? removeLidRule : nil),
             Item(id: "login", symbol: "power", title: .permLoginTitle, body: .permLoginBody,
                  granted: Snapshot.active ? true : login.known,

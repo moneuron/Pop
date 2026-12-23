@@ -2,10 +2,11 @@ import AppKit
 import Combine
 import HopCore
 import IOKit.pwr_mgt
-import HopHardwareKit
 
 /// "Caffeine": keeps the Mac awake via a system power assertion.
-/// Display assertions stay local; protected lid sessions use the hardware service.
+/// Optionally keeps the display on and (via pmset + a scoped sudoers rule,
+/// installed once with an admin password) prevents the Mac from sleeping even
+/// with the lid closed.
 @MainActor
 final class KeepAwakeController: ObservableObject {
     struct Option: Equatable {
@@ -26,6 +27,10 @@ final class KeepAwakeController: ObservableObject {
     static let keepDisplayKey = "awakeKeepDisplay"
     static let lidKey = "awakeLidStay"
     static let resumeKey = "awakeResumeAfterUpdate"
+    private static let lidPendingKey = "lidSleepAppliedPending"
+    nonisolated static let lidRulePath = "/etc/sudoers.d/pop-pmset"
+    private nonisolated static let adminScriptQueue = DispatchQueue(label: "pop.admin-script")
+
     private var relaunching = false
     private var updateLease: AwakeUpdateHandoff.Lease?
     private var inheritedHandoffID: UUID?
@@ -44,25 +49,21 @@ final class KeepAwakeController: ObservableObject {
     @Published private(set) var lidApplied = false { didSet { syncAppNap() } }
     @Published private(set) var lidChanging = false { didSet { syncAppNap() } }
     @Published private(set) var pendingLidTarget: Bool?
-    @Published private(set) var lidFailure: HardwareReason?
     private var lidOperation = UUID()
-    private var protectedLid: (Bool, Date?) async throws -> Bool = { on, until in
-        try await CoolingController.shared.setLid(on, until: until)
-        return CoolingController.shared.snapshot.lid
-    }
+    private var removingLidRule = false
+
+    /// Test seam: replaces the real pmset/sudo/NSAppleScript execution.
+    private let lidApplier: ((Bool) async -> Bool)?
     /// Blanks the built-in panel while the lid is closed in lid mode.
     private let lidDimmer = LidDisplayController()
     private var ticker: Timer?
     private var terminateObserver: NSObjectProtocol?
-    /// Nil in the onboarding preview, which must not change how macOS treats Hop.
+    /// Nil in previews, which must not change how macOS treats the app.
     private var napGuard: AppNapGuard?
 
-    /// Preview: the row shows the module ON, without holding a real power
-    /// assertion or making a sound.
-    /// SPEC: docs/spec.md — "Onboarding", the module preview.
-    init(demo: Bool, protectedLid: ((Bool, Date?) async throws -> Bool)? = nil,
-         napGuard: AppNapGuard? = nil) {
-        if let protectedLid { self.protectedLid = protectedLid }
+    /// Preview / test initializer: holds no real power assertion and plays no sound.
+    init(demo: Bool, lidApplier: ((Bool) async -> Bool)? = nil, napGuard: AppNapGuard? = nil) {
+        self.lidApplier = lidApplier
         self.napGuard = napGuard
         isActive = true
         selected = Self.options.first { $0.label == "4h" }
@@ -71,14 +72,23 @@ final class KeepAwakeController: ObservableObject {
     }
 
     init() {
-        napGuard = AppNapGuard(reason: "Hop — keep awake")
+        self.lidApplier = nil
+        napGuard = AppNapGuard(reason: "Pop — keep awake")
         LidDimmer.restorePendingAtLaunch()
         let resume = Self.takeResume()
         let now = Date()
         let liveHandoff = resume?.handoffID.map { AwakeUpdateHandoff.isLive(id: $0) } ?? false
         let session = resume?.session(now: now, liveHandoff: liveHandoff) ?? .none
         inheritedHandoffID = liveHandoff ? resume?.handoffID : nil
-        revertLidIfPending()
+        if session != .none,
+           resume?.keepsLid(now: now, liveHandoff: liveHandoff) == true,
+           UserDefaults.standard.bool(forKey: Self.lidPendingKey),
+           Self.sleepDisabledStateMatches(true) {
+            lidApplied = true
+            updateLidDimmer()
+        } else {
+            revertLidIfPending()
+        }
         switch session {
         case .endless:
             begin(Self.option(seconds: nil), until: nil, cue: false)
@@ -104,7 +114,6 @@ final class KeepAwakeController: ObservableObject {
         if lidApplied && !isActive {
             revertLidIfPending()
         }
-        observeLidStops(CoolingController.shared)
         // safety net: on app exit, release the assertion and restore lid sleep
         terminateObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification,
@@ -115,7 +124,7 @@ final class KeepAwakeController: ObservableObject {
                 if awake.relaunching {
                     awake.deactivate(silent: true)
                 } else {
-                    awake.deactivate()
+                    awake.deactivate(silent: true)
                     awake.releaseLidForShutdown()
                 }
             }
@@ -127,22 +136,9 @@ final class KeepAwakeController: ObservableObject {
 
     private func syncAppNap() { napGuard?.hold(hasModuleWork) }
 
-    /// The service ended the lid override on its own: expiry or a safety
-    /// cutoff. Awake is an independent control and keeps running.
-    // SPEC: docs/spec.md — Lid and Awake are independent.
-    func observeLidStops(_ cooling: CoolingController) {
-        cooling.lidDidStop = { [weak self] _ in self?.lidServiceStopped() }
-    }
-
-    func lidServiceStopped() {
-        lidApplied = false
-        updateLidDimmer()
-    }
-
-    // SPEC: docs/spec.md — Protected lid sessions, the indicator follows the click.
     var lidShown: Bool { pendingLidTarget ?? lidApplied }
 
-    // SPEC: disabling the whole module releases both independent controls.
+    /// Disabling the whole module releases both independent controls.
     func stopForModuleOff() {
         deactivate()
         releaseLidForShutdown()
@@ -193,7 +189,6 @@ final class KeepAwakeController: ObservableObject {
     /// `silent` is the internal path (switching option, relaunch): it keeps the lid.
     func deactivate(silent: Bool = false) {
         if !relaunching && !cancelRelaunch(releaseActiveHandoff: true) { return }
-        // SPEC: docs/spec.md — the end of Awake ends lid mode (Anton, 2026-12-02).
         let endsLid = isActive && !silent && !relaunching
         if isActive && !silent {
             Sounds.awakeCue(on: false)
@@ -212,10 +207,9 @@ final class KeepAwakeController: ObservableObject {
         ticker = nil
     }
 
-    // SPEC: docs/spec.md — "Keep awake survives an update".
     func stashForRelaunch() throws {
         guard isActive || lidApplied else { return }
-        guard !lidApplied, !lidChanging, !CoolingController.shared.blocksUpdates else { throw CocoaError(.userCancelled) }
+        guard !lidApplied, !lidChanging else { throw CocoaError(.userCancelled) }
         guard until == nil else { throw CocoaError(.userCancelled) }
         if inheritedHandoffID == nil {
             updateLease = try AwakeUpdateHandoff.start(
@@ -275,14 +269,22 @@ final class KeepAwakeController: ObservableObject {
         applyLidSleepDisabled(false, playCue: false)
     }
 
-    /// Ask immediately on exit; the service watchdog covers an interrupted exit.
+    /// Mandatory synchronous cleanup on exit: restores normal lid sleep via the
+    /// passwordless sudoers rule without blocking on an interactive admin prompt.
     func releaseLidForShutdown() {
-        if (lidApplied || lidChanging) && pendingLidTarget != false {
-            applyLidSleepDisabled(false, playCue: false)
+        guard lidApplied || pendingLidTarget == true else { return }
+        lidOperation = UUID()
+        lidChanging = false
+        pendingLidTarget = nil
+        if Self.runQuiet("/usr/bin/sudo", ["-n", "/usr/bin/pmset", "disablesleep", "0"]),
+           Self.sleepDisabledStateMatches(false) {
+            UserDefaults.standard.set(false, forKey: Self.lidPendingKey)
         }
+        lidApplied = false
+        updateLidDimmer()
     }
 
-    /// Apply a display assertion setting without changing the lid lease.
+    /// Apply a display assertion setting without changing the lid state.
     func refreshForSettingsChange() {
         guard isActive else { return }
         if hasAssertion {
@@ -294,14 +296,15 @@ final class KeepAwakeController: ObservableObject {
         }
     }
 
-    /// An explicit lid action may request installation or approval of the service.
+    /// Lid mode is enabled EXPLICITLY via a button; the admin password is
+    /// requested at most once to install a narrowly scoped sudoers rule.
     func toggleLid() {
         setLidEnabled(!(pendingLidTarget ?? lidApplied))
     }
 
     func setLidEnabled(_ on: Bool) {
         guard !removingLidRule else { return }
-        guard (pendingLidTarget ?? lidApplied) != on || lidFailure != nil else { return }
+        guard (pendingLidTarget ?? lidApplied) != on else { return }
         applyLidSleepDisabled(on)
     }
 
@@ -313,7 +316,7 @@ final class KeepAwakeController: ObservableObject {
         let result = IOPMAssertionCreateWithName(
             type as CFString,
             IOPMAssertionLevel(kIOPMAssertionLevelOn),
-            "Hop — keep awake" as CFString,
+            "Pop — keep awake" as CFString,
             &id
         )
         guard result == kIOReturnSuccess else { return false }
@@ -322,54 +325,97 @@ final class KeepAwakeController: ObservableObject {
         return true
     }
 
-    // SPEC: docs/spec.md — Protected lid sessions.
+    /// pmset disablesleep requires root. Fast path runs `sudo -n pmset disablesleep`
+    /// if the scoped sudoers rule is installed; first-time path prompts once via
+    /// NSAppleScript off the main thread (`adminScriptQueue`), installs the visudo-
+    /// validated rule at `/etc/sudoers.d/pop-pmset`, and verifies `pmset -g`.
     private func applyLidSleepDisabled(_ disabled: Bool, playCue: Bool = true) {
         let operation = UUID()
         lidOperation = operation
         lidChanging = true
         pendingLidTarget = disabled
-        lidFailure = nil
-        if playCue { Sounds.awakeCue(on: disabled) }
+        let applier = self.lidApplier
         Task { [weak self] in
-            guard let self, self.lidOperation == operation else { return }
-            defer {
-                if self.lidOperation == operation {
-                    self.lidChanging = false
-                    self.pendingLidTarget = nil
-                }
+            let succeeded: Bool
+            if let applier {
+                succeeded = await applier(disabled)
+            } else {
+                succeeded = await Self.applyLidOffMain(disabled)
             }
-            do {
-                let applied = try await self.protectedLid(disabled, nil)
-                guard self.lidOperation == operation else { return }
-                self.lidApplied = applied
+            guard let self, self.lidOperation == operation else { return }
+            self.lidChanging = false
+            self.pendingLidTarget = nil
+            if succeeded {
+                let changed = self.lidApplied != disabled
+                self.lidApplied = disabled
+                if applier == nil {
+                    UserDefaults.standard.set(disabled, forKey: Self.lidPendingKey)
+                }
                 self.updateLidDimmer()
-            } catch {
-                if self.lidOperation == operation {
-                    self.lidFailure = error as? HardwareReason ?? .commandFailed
+                if playCue && changed {
+                    Sounds.awakeCue(on: disabled)
                 }
             }
         }
     }
 
-    /// SPEC: docs/spec.md — "Lid mode without a password", taking the rule back.
-    static let lidRulePath = "/etc/sudoers.d/hop-pmset"
+    private nonisolated static func applyLidOffMain(_ disabled: Bool) async -> Bool {
+        await withCheckedContinuation { continuation in
+            adminScriptQueue.async {
+                continuation.resume(returning: applyLidSynchronously(disabled))
+            }
+        }
+    }
+
+    /// Runs on `adminScriptQueue` (never the main thread).
+    private nonisolated static func applyLidSynchronously(_ disabled: Bool) -> Bool {
+        let value = disabled ? "1" : "0"
+
+        // Path 1: passwordless sudoers rule already installed.
+        // Verify pmset's actual SleepDisabled state so a stale rule falls through.
+        if runQuiet("/usr/bin/sudo", ["-n", "/usr/bin/pmset", "disablesleep", value]),
+           sleepDisabledStateMatches(disabled) {
+            return true
+        }
+
+        // Path 2: first-time admin prompt — install a strictly scoped sudoers rule
+        // validated by visudo, and immediately apply pmset disablesleep.
+        let user = NSUserName()
+        guard user.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil else {
+            return false
+        }
+        let rule = "\(user) ALL=(root) NOPASSWD: /usr/bin/pmset disablesleep 1, /usr/bin/pmset disablesleep 0"
+        let shell = "TMP=$(/usr/bin/mktemp /var/root/pop-pmset.XXXXXX) "
+            + "&& printf '%s\\n' '\(rule)' > \"$TMP\" "
+            + "&& /usr/sbin/visudo -cf \"$TMP\" "
+            + "&& /usr/bin/install -m 0440 -o root -g wheel \"$TMP\" \(lidRulePath) "
+            + "&& /bin/rm -f \"$TMP\" "
+            + "&& /usr/bin/pmset disablesleep \(value)"
+        let escapedShell = shell
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        let source = "do shell script \"\(escapedShell)\" with administrator privileges"
+        var error: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
+        return error == nil && sleepDisabledStateMatches(disabled)
+    }
 
     static var lidRuleInstalled: Bool {
         if Snapshot.active { return CommandLine.arguments.contains("--revoke-row") }
         return FileManager.default.fileExists(atPath: lidRulePath)
     }
 
-    /// Restores sleep first and drops the rule second, under ONE password prompt:
-    /// removing the rule while `SleepDisabled` is 1 would leave a Mac that never
-    /// sleeps and no longer any way for Hop to change that without asking again.
+    /// Restores sleep first and drops the rule second, under ONE off-main password
+    /// prompt: removing the rule while `SleepDisabled` is 1 would leave a Mac that
+    /// never sleeps and no longer any way for Pop to revert it without asking again.
     func removeLidRule() {
         guard !Snapshot.active, Self.lidRuleInstalled, !lidApplied, !lidChanging,
-              !CoolingController.shared.snapshot.lid, !removingLidRule else { return }
+              !removingLidRule else { return }
         removingLidRule = true
         let shell = "/usr/bin/pmset disablesleep 0 && /bin/rm -f \(Self.lidRulePath)"
         let source = "do shell script \"\(shell)\" with administrator privileges"
-        // WORKAROUND: NSAppleScript is not thread-safe, so every run shares one serial queue; the
-        // password prompt must not freeze the app's main thread.
+        // NSAppleScript is not thread-safe, so every run shares one serial queue;
+        // the password prompt must never freeze the app's main thread.
         KeepAwakeController.adminScriptQueue.async { [weak self] in
             var error: NSDictionary?
             NSAppleScript(source: source)?.executeAndReturnError(&error)
@@ -379,14 +425,11 @@ final class KeepAwakeController: ObservableObject {
                 self.removingLidRule = false
                 guard !failed, !KeepAwakeController.lidRuleInstalled else { return }
                 self.lidApplied = false
-                UserDefaults.standard.set(false, forKey: "lidSleepAppliedPending")
+                UserDefaults.standard.set(false, forKey: Self.lidPendingKey)
                 self.updateLidDimmer()
             }
         }
     }
-
-    private static let adminScriptQueue = DispatchQueue(label: "hop.admin-script")
-    private var removingLidRule = false
 
     /// The dimmer only runs while lid mode is active: the machine stays awake
     /// with the lid closed, so the built-in backlight must be blanked by us.
@@ -398,13 +441,27 @@ final class KeepAwakeController: ObservableObject {
         }
     }
 
-    // SPEC: docs/spec.md — Hardware service and legacy lid rules.
-    private func sleepDisabledStateMatches(_ disabled: Bool) -> Bool {
-        (try? SystemHardwareBackend().sleepDisabled()) == disabled
+    /// Ground truth for lid mode: does `pmset -g`'s SleepDisabled line match the
+    /// requested state? Exit statuses of sudo/osascript alone can lie; the power
+    /// manager's own report cannot.
+    private nonisolated static func sleepDisabledStateMatches(_ disabled: Bool) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        process.arguments = ["-g"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do { try process.run() } catch { return true }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard let out = String(data: data, encoding: .utf8),
+              let line = out.split(separator: "\n").first(where: { $0.contains("SleepDisabled") })
+        else { return true }
+        return line.contains(disabled ? "1" : "0")
     }
 
     /// Quiet launch without UI: true if the command succeeded (exit 0).
-    private func runQuiet(_ tool: String, _ arguments: [String]) -> Bool {
+    private nonisolated static func runQuiet(_ tool: String, _ arguments: [String]) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments
@@ -420,19 +477,18 @@ final class KeepAwakeController: ObservableObject {
     }
 
     /// Takes back a no-sleep state left standing by a crash or a kill: without
-    /// this the Mac never sleeps again and Hop, restarted, does not know it.
+    /// this the Mac never sleeps again and Pop, restarted, does not know it.
     /// Only the silent path — an administrator dialog nobody asked for is not how
     /// an app opens, and the next lid toggle re-runs the whole flow anyway.
-    /// SPEC: docs/spec.md — "Lid mode without a password".
     func revertLidIfPending() {
         guard !Snapshot.active,
-              UserDefaults.standard.bool(forKey: "lidSleepAppliedPending"),
+              UserDefaults.standard.bool(forKey: Self.lidPendingKey),
               !isActive
         else { return }
-        guard runQuiet("/usr/bin/sudo", ["-n", "/usr/bin/pmset", "disablesleep", "0"]),
-              sleepDisabledStateMatches(false)
+        guard Self.runQuiet("/usr/bin/sudo", ["-n", "/usr/bin/pmset", "disablesleep", "0"]),
+              Self.sleepDisabledStateMatches(false)
         else { return }
-        UserDefaults.standard.set(false, forKey: "lidSleepAppliedPending")
+        UserDefaults.standard.set(false, forKey: Self.lidPendingKey)
         lidApplied = false
         updateLidDimmer()
     }

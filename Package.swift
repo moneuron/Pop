@@ -5,11 +5,9 @@ let package = Package(
     name: "Hop",
     platforms: [.macOS(.v14)],
     targets: [
-        // HopCore keeps the full optimizer: the timer maths, the parsing rules and
+        // HopCore keeps the full optimizer: the parsing rules and
         // everything else with tests behind it lives here, and it costs seconds.
         .target(name: "HopCore"),
-        .target(name: "HopHardwareKit"),
-        .executableTarget(name: "HopHardwareHelper", dependencies: ["HopHardwareKit"]),
         // The app layer builds with -Osize, and that is a 27× difference measured
         // on this tree (2026-07-26): a release build of the UI module took 16m46s
         // with -O and 37s with -Osize, for a binary of exactly the same size
@@ -21,7 +19,7 @@ let package = Package(
         // optimization level ("Optimize for size" in Xcode), not a debug setting.
         .executableTarget(
             name: "Hop",
-            dependencies: ["HopCore", "HopHardwareKit"],
+            dependencies: ["HopCore"],
             // The locale JSONs are copied into the bundle by build-app.sh and read
             // from the source folder in dev builds, so SwiftPM has nothing to do.
             exclude: ["locales"],
@@ -29,6 +27,5 @@ let package = Package(
         ),
         .testTarget(name: "HopCoreTests", dependencies: ["HopCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "HopUITests", dependencies: ["Hop"]),
-        .testTarget(name: "HopHardwareTests", dependencies: ["HopHardwareKit"]),
     ]
 )
