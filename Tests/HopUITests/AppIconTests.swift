@@ -47,7 +47,6 @@ final class AppIconTests {
                     let line = (copy as NSString).substring(with: layout.characterRange(forGlyphRange: range, actualGlyphRange: nil)).trimmingCharacters(in: .whitespacesAndNewlines)
                     let words = line.lowercased().components(separatedBy: .whitespaces).filter { !$0.isEmpty }
                     #expect(!(L10n.shortWords(lang).contains(words.last ?? "")), "\(lang.rawValue): \(line)")
-                    #expect(!(L10n.trailingWords(lang).contains(words.first ?? "")), "\(lang.rawValue): \(line)")
                     #expect((used.width) <= (width + 1))
                 }
                 #expect((lines) > (0))

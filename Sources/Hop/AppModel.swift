@@ -9,30 +9,20 @@ final class AppModel: ObservableObject {
     static var sharedKeepAwake: KeepAwakeController?
 
     let keepAwake: KeepAwakeController
-    let updater = UpdateChecker()
     let torrent = TorrentController()
     let todos: TodosController
     let keyboardLock = KeyboardLockController()
     let vpn: VPNController
 
-    var hasActiveUpdateWork: Bool {
-        (keepAwake.isActive && keepAwake.until != nil) || keyboardLock.isLocked || torrent.busyForUpdate
-    }
-
-    let activity = ActivityTracker()
     var isPanelOpen: (() -> Bool)?
 
     let barChanged = PassthroughSubject<Void, Never>()
     private var redraw = PanelRedraw()
 
     @Published var themeVersion = 0
-    @Published var openTab: PanelView.InitialScreen?
     var closePanel: (() -> Void)?
-    var reopenPanel: ((PanelView.InitialScreen?) -> Void)?
+    var reopenPanel: (() -> Void)?
     var panelKeyboardCaptured = false
-    var panelTabHitRect: CGRect?
-    var panelTabButtonRects: [UUID: CGRect] = [:]
-    var panelTabGeometryChanged: (() -> Void)?
     var panelFocusChanged: (() -> Void)?
     var panelContentSizeChanged: ((CGSize) -> Void)?
     var panelScreenVisibleHeight: CGFloat?
@@ -59,9 +49,6 @@ final class AppModel: ObservableObject {
         }
         Self.sharedKeepAwake = keepAwake
         forwarders.append(keepAwake.objectWillChange.sink { [weak self] in
-            self?.panelModuleChanged()
-        })
-        forwarders.append(updater.objectWillChange.sink { [weak self] in
             self?.panelModuleChanged()
         })
         forwarders.append(torrent.objectWillChange.sink { [weak self] in

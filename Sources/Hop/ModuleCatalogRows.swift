@@ -15,17 +15,8 @@ struct ModuleCatalogRows: View {
     let groups: [(id: String, title: String, modules: [String])]
     /// Whether the module is currently enabled/placed.
     var isOn: (String) -> Bool
-    /// Flip the module; the host decides what "on" means (visible on a
-    /// space for the organizer, seeded-on for the onboarding).
+    /// Flip the module.
     var setOn: (String, Bool) -> Void
-    /// The effective combo text of the module's open action, or nil when
-    /// nothing is claimed. Only consulted for modules with an open action.
-    var hotkeyText: (String) -> String?
-    /// Whether the module's open action currently claims ITS DEFAULT key —
-    /// the opt-in state. Flipped by `toggleHotkey`: claim writes the default
-    /// combo, unclaim writes the empty value.
-    var hotkeyClaimed: (String) -> Bool
-    var toggleHotkey: (String) -> Void
     /// The compact preview hook: a thumbnail of the module as it will look,
     /// or nil for rows that cannot be previewed. Tapping the row's disclosure
     /// toggles the expansion; the host owns the drawing, the component owns
@@ -80,7 +71,6 @@ struct ModuleCatalogRows: View {
                     chips(key)
                 }
                 Spacer(minLength: 8)
-                shortcutControl(key)
                 enableControl(key)
             }
             .padding(.horizontal, 12)
@@ -149,48 +139,6 @@ struct ModuleCatalogRows: View {
         switch permission {
         case .accessibility: return t(.permAccessibilityTitle)
         }
-    }
-
-    /// The shortcut opt-in control: the combination as text, always. A
-    /// claimed key is a solid key cap; an unclaimed one is the SAME text
-    /// dimmed — the combo the module would claim, visible before any click,
-    /// because a keyboard glyph that hides the keys behind a click per row
-    /// makes comparing twenty shortcuts impossible. Only exists for modules
-    /// with an open action at all — zones and keyless modules draw nothing.
-    /// The full recorder stays on the module's settings page; this is the
-    /// opt-in switch, no more.
-    @ViewBuilder
-    private func shortcutControl(_ key: String) -> some View {
-        if ModuleCatalogMeta.hasShortcutOptIn(key) {
-            Button { toggleHotkey(key) } label: {
-                if let combo = hotkeyText(key), hotkeyClaimed(key) {
-                    Text(combo)
-                        .font(Theme.font(.micro, weight: .semibold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Theme.fieldBg, in: RoundedRectangle(cornerRadius: 4))
-                } else if let combo = defaultComboText(key) {
-                    Text(combo)
-                        .font(Theme.font(.micro, weight: .semibold))
-                        .foregroundStyle(Theme.textTertiary.opacity(0.55))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Theme.fieldBg.opacity(0.5), in: RoundedRectangle(cornerRadius: 4))
-                }
-            }
-            .buttonStyle(.plain)
-            .help(t(.hotkeysLabel))
-        }
-    }
-
-    /// The combination the module WOULD claim: its factory default, whether
-    /// or not anything is claimed right now. Modules without a default
-    /// answer nil and draw no dimmed cap — there is nothing to offer.
-    private func defaultComboText(_ key: String) -> String? {
-        guard let action = ModuleCatalog.open(key),
-              let fallback = action.defaultCombo else { return nil }
-        return HotkeyManager.Combo(fallback).display.replacingOccurrences(of: " ", with: "\u{00A0}")
     }
 
     @ViewBuilder

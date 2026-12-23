@@ -13,6 +13,32 @@ final class TorrentEngineProcess {
 
     var isRunning: Bool { process?.isRunning ?? false }
 
+    /// Locate the bundled `rqbit` binary.
+    /// Release builds trust only `Contents/Helpers/rqbit` inside the app bundle.
+    /// Debug builds also check `POP_RQBIT_BINARY` and the repo-local `engine/rqbit/bin/rqbit`.
+    nonisolated static func bundledBinaryURL() -> URL? {
+        let fm = FileManager.default
+        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/rqbit")
+        if fm.isExecutableFile(atPath: bundled.path) {
+            return bundled
+        }
+        #if DEBUG
+        if let envPath = ProcessInfo.processInfo.environment["POP_RQBIT_BINARY"],
+           !envPath.isEmpty, fm.isExecutableFile(atPath: envPath) {
+            return URL(fileURLWithPath: envPath)
+        }
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let devBinary = repoRoot.appendingPathComponent("engine/rqbit/bin/rqbit")
+        if fm.isExecutableFile(atPath: devBinary.path) {
+            return devBinary
+        }
+        #endif
+        return nil
+    }
+
     /// Spawn rqbit and return the loopback base URL + "user:pass" token once the
     /// API is answering. Throws if it never comes up.
     @discardableResult

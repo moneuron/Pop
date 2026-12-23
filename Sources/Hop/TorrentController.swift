@@ -7,7 +7,6 @@ import OSLog
 
 @MainActor
 final class TorrentController: ObservableObject {
-    let installer: ToolInstaller
     private let process = TorrentEngineProcess()
     private var client: TorrentEngineClient?
     private var pollTask: Task<Void, Never>?
@@ -29,39 +28,14 @@ final class TorrentController: ObservableObject {
     private var removals = TorrentRemovals()
     private var addsInFlight = 0
 
-    /// Which torrents are unfolded into their per-file list. Lives here, NOT in
-    /// TorrentView's @State, because the panel tags TorrentView with
-    /// `.id(themeVersion)` and bumps themeVersion on every app activation — the
-    /// keyboard-transparent panel deactivates/reactivates the app on each click,
-    /// so @State would reset and the freshly-expanded list would collapse at once.
-    var busyForUpdate: Bool {
-        Self.blocksUpdate(adds: addsInFlight, removalsPending: !removals.isEmpty, torrents: torrents)
-    }
-
-    static func blocksUpdate(adds: Int, removalsPending: Bool, torrents: [TorrentItem]) -> Bool {
-        adds > 0 || removalsPending || torrents.contains { item in
-            guard let stats = item.stats else { return !item.pausedByPolicy }
-            return stats.state == .initializing
-                || (stats.state == .live && (!stats.finished || stats.uploadBps > 0))
-        }
-    }
-
     @Published var expandedIds: Set<String> = []
     func toggleExpanded(_ id: String) {
         if expandedIds.contains(id) { expandedIds.remove(id) } else { expandedIds.insert(id) }
     }
 
-    /// The installer is a nested ObservableObject. Forward its changes so views
-    /// observing this controller react to the download/verify/installed states —
-    /// otherwise "enable torrents" runs but the UI never updates.
-    private var forwarders: [AnyCancellable] = []
-    init(installer: ToolInstaller? = nil) {
-        self.installer = installer ?? TorrentEngineInstaller()
+    init() {
         removals = (try? Data(contentsOf: removalsFile))
             .flatMap { try? JSONDecoder().decode(TorrentRemovals.self, from: $0) } ?? TorrentRemovals()
-        forwarders.append(self.installer.objectWillChange.sink { [weak self] in
-            self?.objectWillChange.send()
-        })
     }
 
     /// One torrent mid-download for the onboarding picture: an empty add plate
@@ -179,28 +153,11 @@ final class TorrentController: ObservableObject {
         try await task.value
     }
 
-    /// Download the engine the moment the user opts INTO torrents — from the
-    /// what's-new banner, onboarding or the settings toggle — instead of at
-    /// first use. By the time something urgent needs downloading, the engine
-    /// is already in place; the in-module enable card stays as the fallback
-    /// (and the retry path if this background fetch fails).
-    func prefetchEngineIfNeeded() {
-        guard installer.installedBinaryURL() == nil || installer.needsUpdate else { return }
-        switch installer.state {
-        case .downloading, .verifying: return   // already on its way
-        default: break
-        }
-        Task { await installer.install() }
-    }
-
     private func startEngine(binaryOverride: URL?) async throws {
         let binary: URL
         if let binaryOverride { binary = binaryOverride }
-        else {
-            await installer.updateIfNeeded()
-            guard let installed = installer.runnableBinaryURL() else { throw EngineUnavailable() }
-            binary = installed
-        }
+        else if let bundled = TorrentEngineProcess.bundledBinaryURL() { binary = bundled }
+        else { throw EngineUnavailable() }
         try FileManager.default.createDirectory(at: downloadFolder, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: persistenceDir, withIntermediateDirectories: true)
         let (base, auth) = try await process.start(binary: binary, downloadFolder: downloadFolder,

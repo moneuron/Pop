@@ -30,32 +30,15 @@ struct TorrentView: View {
 
     private func t(_ key: L10nKey) -> String { L10n.t(key, lang) }
 
-    private var engineInstalled: Bool {
-        if case .installed = torrent.installer.state { return !torrent.installer.needsUpdate }
-        return false
-    }
-
     var body: some View {
         VStack(spacing: 8) {
-            if engineInstalled && !defaultHandlerPrompted {
+            if !defaultHandlerPrompted {
                 defaultHandlerBanner
             }
-            Group {
-                if !engineInstalled {
-                    switch torrent.installer.state {
-                    case .downloading(let progress):
-                        engineStatusRow("\(t(.torrentGetting)) · \(engineSizeText) · \(Int(progress * 100))%")
-                    case .verifying:
-                        engineStatusRow(t(.torrentVerifying))
-                    case .installed, .notInstalled, .failed:
-                        enableRow
-                    }
-                }
-                if !torrent.torrents.isEmpty {
-                    activeList
-                } else if engineInstalled {
-                    emptyZone
-                }
+            if !torrent.torrents.isEmpty {
+                activeList
+            } else {
+                emptyZone
             }
         }
     }
@@ -110,65 +93,7 @@ struct TorrentView: View {
         LSSetDefaultHandlerForURLScheme("magnet" as CFString, bundleID as CFString)
     }
 
-    // MARK: - Engine not installed
-
-    private var enableRow: some View {
-        Button {
-            // Kicks the installer state machine (download → verify → install).
-            // Fails closed until the signed engine is hosted, so this is a
-            // harmless no-op today; the progress states above render once it is.
-            Task { await torrent.installer.install() }
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.down.circle")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textSecondary)
-                Text(t(.torrentEnable))
-                    .font(Theme.font(.callout))
-                    .foregroundStyle(Theme.textSecondary)
-                Spacer()
-                Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(t(.torrentEnable))
-        .background(Theme.rowBg, in: RoundedRectangle(cornerRadius: 7))
-        .hoverHighlight(7)
-    }
-
-    /// Small-fetch reassurance shown next to the download percent. Uses the
-    /// installer's manifest size with the app's decimal byte formatter; falls
-    /// back to a rough estimate before the manifest is decoded.
-    private var engineSizeText: String {
-        let bytes = torrent.installer.sizeBytes
-        return bytes > 0 ? SizeFormatting.sizeText(bytes) : "~25 MB"
-    }
-
-    /// Non-interactive status while the engine downloads or verifies.
-    private func engineStatusRow(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrow.down.circle")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.textSecondary)
-            Text(text)
-                .font(Theme.font(.callout))
-                .foregroundStyle(Theme.textSecondary)
-                .monospacedDigit()
-            Spacer()
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity)
-        .background(Theme.rowBg, in: RoundedRectangle(cornerRadius: 7))
-    }
-
-    // MARK: - Empty (installed): one context-aware add button (drop bonus)
+    // MARK: - Empty: one context-aware add button (drop bonus)
 
     private var emptyZone: some View {
         // One row, styled like the converter row: icon + label on the left, an

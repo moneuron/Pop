@@ -5,18 +5,14 @@ import HopCore
 /// takes and what the window is left on.
 /// SPEC: docs/spec.md — "Settings window".
 enum SettingsSelection: Hashable {
-    case general, menuBar, spaces, hotkeys, permissions, updates, guide, about
+    case general, menuBar, permissions, about
     case module(String)
 
     var id: String {
         switch self {
         case .general: return "general"
         case .menuBar: return "menu-bar"
-        case .spaces: return "layout"
-        case .hotkeys: return "hotkeys"
         case .permissions: return "permissions"
-        case .updates: return "updates"
-        case .guide: return "guide"
         case .about: return "about"
         case .module(let key): return "\(Self.modulePrefix)\(key)"
         }
@@ -24,20 +20,11 @@ enum SettingsSelection: Hashable {
 
     static let modulePrefix = "module:"
 
-    /// The ids the older chip switcher took keep working: "timer" and "monitor"
-    /// were sections of their own and are now the pages of those two modules.
     init(id: String) {
         switch id {
         case "menu-bar": self = .menuBar
-        case "layout": self = .spaces
-        case "hotkeys": self = .hotkeys
         case "permissions": self = .permissions
-        case "updates": self = .updates
-        case "guide": self = .guide
         case "about": self = .about
-        case "modules": self = .spaces
-        case "timer": self = .module("timer")
-        case "monitor": self = .module("system")
         default:
             if id.hasPrefix(Self.modulePrefix) {
                 self = .module(String(id.dropFirst(Self.modulePrefix.count)))
@@ -158,11 +145,7 @@ struct SettingsSidebar: View {
         [
             Item(id: SettingsSelection.general.id, icon: "gearshape", title: t(.aboutTabGeneral)),
             Item(id: SettingsSelection.menuBar.id, icon: "menubar.rectangle", title: t(.barTitle)),
-            Item(id: SettingsSelection.spaces.id, icon: "square.grid.2x2", title: t(.settingsTabLayout)),
-            Item(id: SettingsSelection.hotkeys.id, icon: "command", title: t(.hotkeysLabel)),
             Item(id: SettingsSelection.permissions.id, icon: "lock.shield", title: t(.permTab)),
-            Item(id: SettingsSelection.updates.id, icon: "arrow.down.circle", title: t(.updatesLabel)),
-            Item(id: SettingsSelection.guide.id, icon: "book", title: t(.guideTab)),
             Item(id: SettingsSelection.about.id, icon: "info.circle", title: t(.aboutTitle)),
         ]
     }
@@ -229,11 +212,7 @@ struct SettingsSidebar: View {
         var pages: [Page] = [
             ("general", "gearshape", L10n.t(.aboutTabGeneral, lang)),
             ("menu-bar", "menubar.rectangle", L10n.t(.barTitle, lang)),
-            ("layout", "square.grid.2x2", L10n.t(.settingsTabLayout, lang)),
-            ("hotkeys", "command", L10n.t(.hotkeysLabel, lang)),
             ("permissions", "lock.shield", L10n.t(.permTab, lang)),
-            ("updates", "arrow.down.circle", L10n.t(.updatesLabel, lang)),
-            ("guide", "book", L10n.t(.guideTab, lang)),
             ("about", "info.circle", L10n.t(.aboutTitle, lang)),
         ].map { Page(id: $0.0, icon: $0.1, title: $0.2,
                      keywords: keywords($0.0, $0.2)) }

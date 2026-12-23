@@ -16,7 +16,7 @@ final class TorrentRemovalMenuTests {
             if let savedTheme { defaults.set(savedTheme, forKey: Theme.themeKey) }
             else { defaults.removeObject(forKey: Theme.themeKey) }
         }
-        for (lang, dark) in [(AppLanguage.ru, false), (.ru, true), (.en, false)] {
+        for (lang, dark) in [(AppLanguage.en, false), (.en, true)] {
             defaults.set(dark ? "dark" : "light", forKey: Theme.themeKey)
             let bitmap = try render(menu(lang).frame(width: rowWidth).padding(12).background(Theme.background)
                 .environment(\.colorScheme, dark ? .dark : .light))

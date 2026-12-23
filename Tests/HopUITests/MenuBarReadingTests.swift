@@ -21,16 +21,19 @@ final class MenuBarReadingTests {
     @Test func testExpandedHostWidthIsNotFrozenIntoTheReadings() throws {
         let defaults = UserDefaults.standard
         let keys = [SettingsKey.menuBarReadings, SettingsKey.menuBarIconOnly, SettingsKey.panelTabs]
+        let savedInactive = defaults.object(forKey: ModuleActivation.inactiveKey)
         let saved = keys.map { defaults.object(forKey: $0) }
         let snapshot = Snapshot.active
         Snapshot.active = true
         defer {
             Snapshot.active = snapshot
+            if let savedInactive { defaults.set(savedInactive, forKey: ModuleActivation.inactiveKey) }
+            else { defaults.removeObject(forKey: ModuleActivation.inactiveKey) }
             for (key, value) in zip(keys, saved) {
                 if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
             }
         }
-        defaults.removeObject(forKey: SettingsKey.panelTabs)
+        defaults.removeObject(forKey: ModuleActivation.inactiveKey)
         defaults.set(false, forKey: SettingsKey.menuBarIconOnly)
         var config = MenuBarReadings()
         config.enabled = [.awake]
@@ -52,16 +55,19 @@ final class MenuBarReadingTests {
         let defaults = UserDefaults.standard
         let keys = [SettingsKey.menuBarReadings, SettingsKey.menuBarIconOnly,
                     SettingsKey.vpnMenuBarMark, SettingsKey.panelTabs]
+        let savedInactive = defaults.object(forKey: ModuleActivation.inactiveKey)
         let saved = keys.map { defaults.object(forKey: $0) }
         let snapshot = Snapshot.active
         Snapshot.active = true
         defer {
             Snapshot.active = snapshot
+            if let savedInactive { defaults.set(savedInactive, forKey: ModuleActivation.inactiveKey) }
+            else { defaults.removeObject(forKey: ModuleActivation.inactiveKey) }
             for (key, value) in zip(keys, saved) {
                 if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
             }
         }
-        defaults.removeObject(forKey: SettingsKey.panelTabs)
+        defaults.removeObject(forKey: ModuleActivation.inactiveKey)
         defaults.set(false, forKey: SettingsKey.vpnMenuBarMark)
         defaults.set(false, forKey: SettingsKey.menuBarIconOnly)
         var config = MenuBarReadings()
@@ -72,9 +78,7 @@ final class MenuBarReadingTests {
         defaults.set(true, forKey: SettingsKey.menuBarIconOnly)
         #expect(!(vpn.isWatched))
         defaults.set(false, forKey: SettingsKey.menuBarIconOnly)
-        var tabs = PanelTabsModel.migrate(moduleOrder: ["vpn"])
-        tabs.setHidden("vpn", hidden: true)
-        defaults.set(tabs.encoded(), forKey: SettingsKey.panelTabs)
+        ModuleActivation.set("vpn", active: false)
         #expect(!(vpn.isWatched))
     }
 }

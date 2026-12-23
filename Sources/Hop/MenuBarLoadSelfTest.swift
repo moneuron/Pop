@@ -53,7 +53,7 @@ enum MenuBarLoadSelfTest {
         controller.refreshButton()
         results.append(("all readings, panel closed", cpuOverInterval(), 2))
 
-        let host = NSHostingView(rootView: PanelView(initial: .firstSpace)
+        let host = NSHostingView(rootView: PanelView()
             .environmentObject(model).frame(width: 368))
         host.frame.size = host.fittingSize
         host.layoutSubtreeIfNeeded()

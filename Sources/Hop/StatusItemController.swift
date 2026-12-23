@@ -13,71 +13,6 @@ private final class FirstMousePanelView: NSHostingView<AnyView> {
 }
 
 @MainActor
-private final class NonactivatingTabView: NSView {
-    var buttonAtPoint: ((NSPoint) -> (UUID, NSRect)?)?
-    var onClick: ((UUID) -> Void)?
-    private var pressedButton: UUID?
-    private var hoveredRect: NSRect?
-    private var trackingArea: NSTrackingArea?
-
-    override var isFlipped: Bool { true }
-    override var needsPanelToBecomeKey: Bool { false }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let trackingArea { removeTrackingArea(trackingArea) }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
-            owner: self, userInfo: nil)
-        addTrackingArea(area)
-        trackingArea = area
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let hoveredRect else { return }
-        NSColor(Theme.hoverBg).setFill()
-        NSBezierPath(roundedRect: hoveredRect, xRadius: 6, yRadius: 6).fill()
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        let rect = buttonAtPoint?(point)?.1
-        if hoveredRect != rect {
-            hoveredRect = rect
-            needsDisplay = true
-        }
-        (rect == nil ? NSCursor.arrow : NSCursor.pointingHand).set()
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        hoveredRect = nil
-        pressedButton = nil
-        needsDisplay = true
-        NSCursor.arrow.set()
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        pressedButton = buttonAtPoint?(convert(event.locationInWindow, from: nil))?.0
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        defer { pressedButton = nil }
-        let releasedButton = buttonAtPoint?(convert(event.locationInWindow, from: nil))?.0
-        if releasedButton == pressedButton, let releasedButton {
-            onClick?(releasedButton)
-        }
-    }
-}
-
-@MainActor
-private final class NonactivatingTabPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-}
-
-@MainActor
 final class IntegralSizeHostingController: NSHostingController<AnyView> {
     func configureForPopover() {
         enableExplicitPopoverSizing()
@@ -135,7 +70,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private var popoverResizeScheduled = false
     private var pendingPanelSize: NSSize?
     private var focusYieldPending = false
-    private var tabPanel: NonactivatingTabPanel?
     private var cancellable: AnyCancellable?
     private var clockCancellable: AnyCancellable?
     /// Redraws the icon when the menu bar's appearance changes under it.
@@ -173,7 +107,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         let host = IntegralSizeHostingController(rootView: AnyView(
             PanelView().environmentObject(model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .hopLayoutDirection()
         ))
         // SPEC: docs/spec.md, panel height is driven by the measured chrome and content.
         // macOS 27 can restore the old height after an explicit popover resize if
@@ -218,16 +151,14 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             }
         }
         model.closePanel = { [weak self] in self?.closePopover() }
-        model.reopenPanel = { [weak self] screen in
+        model.reopenPanel = { [weak self] in
             guard let self, !self.popover.isShown else { return }
-            self.togglePopover(opening: screen)
+            self.togglePopover()
         }
-        // the updater treats an open panel as active use and won't relaunch under it
         model.isPanelOpen = { [weak self] in self?.popover.isShown ?? false }
         model.panelFocusChanged = { [weak self] in self?.maybeReturnFocus() }
         model.panelContentSizeChanged = { [weak self] size in self?.schedulePopoverResize(to: size) }
         model.panelContentSizeWillChange = { [weak self] size in self?.resizePopoverNow(to: size) }
-        model.panelTabGeometryChanged = { [weak self] in self?.syncTabPanelFrame() }
         // belt and suspenders: click pings cover most paths, but ANY way Hop
         // becomes the active app while the panel is open (tab switches,
         // scrolls, AppKit quirks) must also hand the keyboard back — voice
@@ -284,8 +215,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
                 }
                 self?.diagnosticDragObserved = false
                 PanelFrameLog.write("willClose", "active=\(NSApp.isActive)")
-                // closing the panel starts the idle countdown for the updater
-                self?.model.activity.note()
                 self?.frozenTitleLength = nil
                 self?.thawMenuBarReadings()
                 self?.panelOriginX = nil
@@ -293,9 +222,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
                 self?.popoverAnchor = nil
                 self?.previousApp = nil
                 self?.model.panelKeyboardCaptured = false
-                self?.model.panelTabHitRect = nil
-                self?.model.panelTabButtonRects.removeAll()
-                self?.tabPanel?.orderOut(nil)
                 self?.model.setPanelVisible(false, surface: "popover")
                 self?.refreshButton()
             }
@@ -322,7 +248,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
                     self.panelOriginX = x
                 }
                 self.restorePopoverTop()
-                self.syncTabPanelFrame()
             }
         }
         // WORKAROUND: on macOS 27 this move observer is what keeps the tab strip's
@@ -337,7 +262,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
                 self.debugLogPanelAnchor("move-before-restore")
                 self.restorePopoverTop()
                 self.debugLogPanelFrame("move", frame: panelWindow.frame)
-                self.syncTabPanelFrame()
             }
         }
         NotificationCenter.default.addObserver(
@@ -619,18 +543,13 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         popover.close()
     }
 
-    private func togglePopover(opening screen: PanelView.InitialScreen? = nil) {
-        // Reaching for Hop while the keyboard is locked IS the way out: the
-        // mark in the menu bar says why the keys do nothing, and opening the
-        // panel lets go of them. The unlock plays its own cue.
+    private func togglePopover() {
+        // Reaching for the app while the keyboard is locked IS the way out.
         if model.keyboardLock.isLocked {
             model.keyboardLock.unlock()
         }
-        if let screen {
-            model.openTab = screen
-        }
         if popover.isShown {
-            if screen == nil { closePopover() }
+            closePopover()
             return
         }
         guard let button = statusItem.button else { return }
@@ -660,7 +579,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             primaryScreen: NSScreen.screens.first?.visibleFrame.height)
         PanelFrameLog.write("screen", "panel=\(String(describing: model.panelScreenVisibleHeight)) main=\(String(describing: NSScreen.main?.visibleFrame.height))")
         model.setPanelVisible(true, surface: "popover") // before the size is measured
-        model.activity.note() // opening the panel is active use
 
         // the app that was frontmost before the icon click: we give focus back
         // to it so system dictation/paste go there, not into the panel
@@ -687,7 +605,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             // SPEC: docs/spec.md — "Tooltips": the panel is hovered while another app is in front.
             panelWindow.allowsToolTipsWhenApplicationIsInactive = true
         }
-        syncTabPanelFrame()
         if PanelFrameLog.enabled, diagnosticMouseProbe == nil {
             diagnosticMouseProbe = NSEvent.addLocalMonitorForEvents(
                 matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
@@ -772,76 +689,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         PanelFrameLog.write("preResize", "content=\(popover.contentSize) frame=\(String(describing: popover.contentViewController?.view.window?.frame))")
     }
 
-    // WORKAROUND: macOS 27 activates an NSPopover on tab clicks even when its
-    // window declines key status; a nonactivating panel handles only the tabs.
-    private func syncTabPanelFrame() {
-        guard #available(macOS 27.0, *), popover.isShown,
-              let host = popover.contentViewController?.view,
-              let window = host.window,
-              let rect = model.panelTabHitRect,
-              rect.width > 0, rect.height > 0,
-              rect.minX >= 0, rect.minY >= 0,
-              rect.maxX <= host.bounds.maxX,
-              rect.maxY <= host.bounds.maxY else {
-            tabPanel?.orderOut(nil)
-            return
-        }
-        let frame = Self.tabPanelFrame(in: window.frame, for: rect)
-        if tabPanel == nil {
-            let panel = NonactivatingTabPanel(
-                contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
-                backing: .buffered, defer: false)
-            panel.isOpaque = false
-            // WORKAROUND: WindowServer passes clicks through a fully transparent
-            // window; a one-percent tint receives them without a visible overlay.
-            panel.backgroundColor = NSColor.black.withAlphaComponent(0.01)
-            panel.ignoresMouseEvents = false
-            panel.hasShadow = false
-            panel.hidesOnDeactivate = false
-            panel.becomesKeyOnlyIfNeeded = true
-            panel.isReleasedWhenClosed = false
-            let view = NonactivatingTabView(frame: NSRect(origin: .zero, size: frame.size))
-            view.buttonAtPoint = { [weak self] point in self?.tabButton(at: point) }
-            view.onClick = { [weak self] id in self?.handleTabPanelClick(id) }
-            panel.contentView = view
-            panel.acceptsMouseMovedEvents = true
-            tabPanel = panel
-        }
-        guard let tabPanel else { return }
-        tabPanel.level = NSWindow.Level(rawValue: window.level.rawValue + 1)
-        tabPanel.collectionBehavior = window.collectionBehavior
-        if tabPanel.frame != frame { tabPanel.setFrame(frame, display: false) }
-        if !tabPanel.isVisible { tabPanel.orderFrontRegardless() }
-        PanelFrameLog.write("tabPanel", "frame=\(frame) active=\(NSApp.isActive)")
-    }
-
-    static func tabPanelFrame(in windowFrame: NSRect, for tabRect: CGRect) -> NSRect {
-        NSRect(x: windowFrame.minX + tabRect.minX,
-               y: windowFrame.maxY - tabRect.maxY,
-               width: tabRect.width, height: tabRect.height)
-    }
-
-    private func tabButton(at localPoint: NSPoint) -> (UUID, NSRect)? {
-        guard let strip = model.panelTabHitRect else { return nil }
-        let point = NSPoint(x: strip.minX + localPoint.x, y: strip.minY + localPoint.y)
-        guard let button = model.panelTabButtonRects.first(where: { $0.value.contains(point) }) else { return nil }
-        let rect = button.value.offsetBy(dx: -strip.minX, dy: -strip.minY)
-        return (button.key, rect)
-    }
-
-    private func handleTabPanelClick(_ id: UUID) {
-        PanelFrameLog.write("tabPanelClick", "space=\(id.uuidString) active=\(NSApp.isActive)")
-        model.activity.note()
-        model.openTab = .space(id)
-    }
-
     private func showContextMenu() {
         let lang = L10n.current
         let menu = NSMenu()
-        menu.applyHopLayoutDirection()
-        // system menu uses capitalized items: lowercase here reads as
-        // a mistake, not a style (the signature lowercase lives inside the panel)
-
         if model.keepAwake.isActive {
             menu.addItem(item(L10n.t(.menuDisableAwake, lang).capitalizedFirst, #selector(menuDisableAwake)))
         }
@@ -851,15 +701,10 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
         menu.addItem(item(L10n.t(.menuOpen, lang).capitalizedFirst, #selector(menuOpenPanel)))
         menu.addItem(item(L10n.t(.settingsTitle, lang).capitalizedFirst, #selector(menuOpenSettings)))
-        // the same words the sidebar uses for those two pages: one screen, one name
-        menu.addItem(item(L10n.t(.guideTab, lang).capitalizedFirst, #selector(menuOpenGuide)))
-        menu.addItem(item(L10n.t(.menuShareHop, lang).capitalizedFirst, #selector(menuShareHop)))
         menu.addItem(item(L10n.t(.aboutTitle, lang).capitalizedFirst, #selector(menuOpenAbout)))
         menu.addItem(.separator())
         menu.addItem(item(L10n.t(.menuQuit, lang).capitalizedFirst, #selector(menuQuit)))
 
-        // NSStatusItem trick: the menu is assigned only for the duration of the click,
-        // otherwise it would intercept left clicks too
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
@@ -871,16 +716,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         return item
     }
 
-    @objc private func menuOpenPanel() { togglePopover(opening: .firstSpace) }
+    @objc private func menuOpenPanel() { togglePopover() }
     @objc private func menuOpenSettings() { model.openSettingsWindow?() }
-    @objc private func menuOpenGuide() { openSettings(at: .guide) }
     @objc private func menuOpenAbout() { openSettings(at: .about) }
-
-    /// The picker opens under the icon the menu came from. SPEC: docs/spec.md — "Sharing Hop".
-    @objc private func menuShareHop() {
-        guard let button = statusItem.button else { return }
-        HopShare.present(from: button, L10n.current)
-    }
 
     private func openSettings(at section: SettingsSelection) {
         model.settingsSectionRequest = section.id

@@ -10,35 +10,21 @@ import HopCore
 final class PanelContentSizingTests {
     private static var retainedFixtures: [AnyObject] = []
 
-    @Test func testSingleTabWithFourModulesAndVPNUsesNaturalHeightAfterReconfiguration() throws {
+    @Test func testTogglingVPNUpdatesPanelNaturalHeightWithoutLeavingEmptyBottom() async throws {
         let defaults = UserDefaults.standard
-        let keys = [SettingsKey.panelTabs, "activeSpaceID", SettingsKey.trackerTabSeeded,
-                    SettingsKey.todosSeeded, SettingsKey.moduleVisibilityMigrated,
-                    SettingsKey.canonicalLayoutSeeded, SettingsKey.optInModulesSeeded,
-                    SettingsKey.optInModulesSeeded170]
-        let saved = Dictionary(uniqueKeysWithValues: keys.map { ($0, defaults.object(forKey: $0)) })
+        let savedInactive = defaults.object(forKey: ModuleActivation.inactiveKey)
         defer {
-            for (key, value) in saved {
-                if let value { defaults.set(value, forKey: key) }
-                else { defaults.removeObject(forKey: key) }
-            }
+            if let savedInactive { defaults.set(savedInactive, forKey: ModuleActivation.inactiveKey) }
+            else { defaults.removeObject(forKey: ModuleActivation.inactiveKey) }
+            ModuleActivation.announceChange()
         }
-        for key in keys.dropFirst(2) { defaults.set(true, forKey: key) }
-        let compact = PanelTab(icon: "house", moduleKeys: ["awake", "clipboard", "speedtest", "keyboard"])
-        let extra = PanelTab(icon: "clock", moduleKeys: ["timer"])
-        let third = PanelTab(icon: "tray", moduleKeys: ["convert"])
-        func layout(_ tabs: [PanelTab]) -> String {
-            let active = Set(tabs.flatMap(\.moduleKeys))
-            return PanelTabsModel(tabs: tabs, inactive: ModuleCatalog.allIDs.filter {
-                !active.contains($0)
-            }).encoded()
-        }
-        defaults.set(layout([compact, extra, third]), forKey: SettingsKey.panelTabs)
-        defaults.set(compact.id.uuidString, forKey: "activeSpaceID")
+        defaults.set(["vpn", "todos", "torrent"], forKey: ModuleActivation.inactiveKey)
+        ModuleActivation.announceChange()
+
         let model = AppModel(preview: true)
         model.panelScreenVisibleHeight = 1000
         let host = IntegralSizeHostingController(rootView: AnyView(
-            PanelView(initial: .firstSpace).environmentObject(model)
+            PanelView().environmentObject(model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)))
         host.enableExplicitPopoverSizing()
         host.enableFirstMouse()
@@ -50,27 +36,23 @@ final class PanelContentSizingTests {
             reported = size
             window.setContentSize(size)
         }
-        func settle() {
+        func settle() async {
             for _ in 0..<10 {
                 host.view.layoutSubtreeIfNeeded()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                try? await Task.sleep(nanoseconds: 20_000_000)
             }
         }
-        settle()
+        await settle()
         if reported == nil { return }
-        defaults.set(layout([compact]), forKey: SettingsKey.panelTabs)
-        settle()
-        let fourModuleHeight = try #require(reported).height
-        #expect((fourModuleHeight) < (600), "four compact modules must not retain an 800pt host")
-        var withVPN = compact
-        withVPN.moduleKeys.append("vpn")
-        defaults.set(layout([withVPN]), forKey: SettingsKey.panelTabs)
-        settle()
-        let fiveModuleHeight = try #require(reported).height
-        #expect((fiveModuleHeight) > (fourModuleHeight))
-        defaults.set(layout([compact]), forKey: SettingsKey.panelTabs)
-        settle()
-        #expect(abs((try #require(reported).height) - (fourModuleHeight)) <= 1, "removing VPN must restore the measured compact height without an empty bottom")
+        let compactHeight = try #require(reported).height
+        #expect((compactHeight) < (600), "compact modules must not retain an 800pt host")
+        ModuleActivation.set("vpn", active: true)
+        await settle()
+        let withVPNHeight = try #require(reported).height
+        #expect((withVPNHeight) > (compactHeight))
+        ModuleActivation.set("vpn", active: false)
+        await settle()
+        #expect(abs((try #require(reported).height) - (compactHeight)) <= 1, "removing VPN must restore the measured compact height without an empty bottom")
         Self.retainedFixtures.append(contentsOf: [model as AnyObject, host, window])
     }
 }
