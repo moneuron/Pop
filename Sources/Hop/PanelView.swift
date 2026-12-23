@@ -5,7 +5,6 @@ import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 import HopCore
-import HopPluginAPI
 
 struct PanelView: View {
     /// A panel screen: one of the user's spaces.
@@ -664,25 +663,6 @@ struct PanelView: View {
                     }
                 }
                 .padding(.top, 8)
-                if card.id == "2.4" {
-                    HStack(spacing: 8) {
-                        Text("\(t(.soundLabel)) · \(t(moduleIsActive("sound") ? .soundEnabled : .soundDisabled))")
-                            .font(Theme.font(.caption))
-                            .foregroundStyle(Theme.textSecondary)
-                        Theme.MiniSwitch(isOn: Binding(
-                            get: { moduleIsActive("sound") },
-                            set: { on in
-                                model.stopSoundMixers()
-                                setModuleHidden("sound", !on)
-                            }))
-                            .accessibilityLabel(t(.soundLabel))
-                        Spacer(minLength: 0)
-                        if moduleIsActive("sound") {
-                            quietCardButton(t(.soundOpen)) { model.openSoundWindow?() }
-                        }
-                    }
-                    .padding(.top, 10)
-                }
                 HStack(spacing: 14) {
                     Spacer(minLength: 0)
                     Button {
@@ -696,14 +676,6 @@ struct PanelView: View {
                     if let module = card.enables, !moduleRuns(module) {
                         quietCardButton(t(.newsNotNow)) { markReleaseSeen(card) }
                         filledCardButton(t(.newsEnableNetwork)) { enableFromCard(module, card) }
-                    } else if let module = card.enables, module == "network" {
-                        // SPEC: docs/spec.md — "Network access", the release card that brings it.
-                        quietCardButton(t(.newsDisableNetwork)) { disableFromCard(module, card) }
-                        if model.networkFilter.state == .needsApproval {
-                            filledCardButton(t(.networkAllow)) { model.networkFilter.guideApproval() }
-                        } else {
-                            filledCardButton(t(.newsGotIt)) { markReleaseSeen(card) }
-                        }
                     } else {
                     // Reading the card IS the whole ask, so "got it" is the
                     // filled one and sits on the trailing edge, where the house
@@ -817,11 +789,8 @@ struct PanelView: View {
         }
     }
 
-    /// SPEC: docs/spec.md — "Network access": one button switches the module on
-    /// and starts the filter, whose approval opens System Settings by itself.
     private func enableFromCard(_ module: String, _ card: ReleaseCard) {
         setModuleHidden(module, false)
-        if module == "network" { model.networkFilter.switchOn() }
         markReleaseSeen(card)
     }
 
@@ -831,8 +800,7 @@ struct PanelView: View {
     }
 
     private func moduleRuns(_ module: String) -> Bool {
-        let shown = (Snapshot.active && module == "network") || moduleIsActive(module)
-        return shown && (module != "network" || model.networkFilter.state.wantsOn)
+        moduleIsActive(module)
     }
 
     private func quietCardButton(_ title: String, _ action: @escaping () -> Void) -> some View {
@@ -1517,37 +1485,20 @@ struct PanelView: View {
 
     /// The body of the active screen — the space's module stack, or the
     /// settings/about overlay content. This is the ONLY part that scrolls.
-    private var pluginModuleIDs: Set<String> {
-        func collect(_ nodes: [PluginNode]) -> Set<String> {
-            nodes.reduce(into: Set<String>()) { result, node in
-                if let module = node.module { result.insert(module) }
-                result.formUnion(collect(node.children ?? []))
-            }
-        }
-        return collect(model.plugins.panel?.panel.nodes ?? [])
-    }
-
     private var panelWidth: CGFloat {
         let screenLimit = NSScreen.screens.map { $0.visibleFrame.width - 32 }.min() ?? 800
-        return min(screenLimit, model.plugins.panel?.panel.width ?? 368)
+        return min(screenLimit, 368)
     }
 
     private var panelContent: some View {
         VStack(spacing: 16) {
-            if let contribution = model.plugins.panel {
-                PluginNodeView(nodes: contribution.panel.nodes,
-                    action: { model.plugins.action(contribution.owner, generation: contribution.generation, action: $0) },
-                    module: { key in
-                        ModuleActivation.isOn(key) ? AnyView(moduleBlock(key, in: currentSpaceID ?? tabsModel.tabs[0].id)) : AnyView(EmptyView())
-                    })
-            }
             switch screen {
             case .space(let rawID):
                 // resolve a possibly-dead id (its space may have been deleted
                 // from the settings window since this panel was built)
                 let id = effectiveSpaceID(rawID)
-                let modules = model.plugins.panel?.panel.mode == "replace" ? [] : visibleModules(in: id).filter { !pluginModuleIDs.contains($0) }
-                if modules.isEmpty && model.plugins.panel == nil {
+                let modules = visibleModules(in: id)
+                if modules.isEmpty {
                     Text(t(.tabEmptyHint))
                         .font(Theme.font(.callout))
                         .foregroundStyle(Theme.textTertiary)
@@ -3643,9 +3594,6 @@ struct PanelView: View {
                               spaceHeightCache.setExpanded(expanded, module: "clipboard", in: spaceID)
                           })
                 .id(model.themeVersion)
-        case "sound":
-            SoundRow(lang: lang, status: model.soundStatus, open: { model.openSoundWindow?() })
-                .id(model.themeVersion)
         case "convert": convertZone
         case "windows": windowSnapRow
         case "speedtest": speedtestRow
@@ -3663,10 +3611,6 @@ struct PanelView: View {
                 .id(model.themeVersion)
         case "vpn":
             VPNView(vpn: model.vpn, lang: lang)
-                .id(model.themeVersion)
-        case "network":
-            NetworkView(network: model.networkFilter, lang: lang,
-                        openWindow: { model.openNetworkWindow?() })
                 .id(model.themeVersion)
         case let key where AppShelves.shelfID(fromModuleKey: key) != nil:
             // Shelves are the one module that exists in several copies, so the
@@ -4320,10 +4264,6 @@ struct PanelView: View {
             }
         case .updates:
             page("arrow.down.circle", t(.updatesLabel)) { updatesSection }
-        case .plugins:
-            page("puzzlepiece.extension", PluginCopy.text(.title, lang)) { PluginSettingsView(manager: model.plugins, lang: lang) }
-        case .automation:
-            page("terminal", t(.automationTab)) { AutomationSettingsView(lang: lang) }
         case .guide:
             page("book", t(.guideTab)) { guidePage }
         case .about:
@@ -4351,14 +4291,6 @@ struct PanelView: View {
         case "tracker": trackerSettings
         case "todos": todosSettings
         case "vpn": vpnSettings
-        case "sound":
-            switchSetting(t(.soundMenuBarMark), isOn: $soundMenuBarMark)
-                .disabled(menuBarIconOnly)
-                .accessibilityIdentifier("sound.settings.menuBarMark")
-            Button { model.openSoundWindow?() } label: {
-                Label(t(.soundOpen), systemImage: "slider.horizontal.3")
-                    .font(Theme.font(.body)).foregroundStyle(Theme.textPrimary)
-            }.buttonStyle(.plain).hoverDim()
         case "convert": converterSettings
         case "archive": archiveSettings
         case "torrent": torrentSettings
@@ -4366,7 +4298,6 @@ struct PanelView: View {
         case "shot": shotSettings
         case "annotate": annotateSettings
         case "ocr": ocrSettings
-        case "network": networkSettings
         case "prompter": PrompterSettingsSection(prompter: model.prompter, lang: lang)
         default: EmptyView()
         }
@@ -4938,14 +4869,6 @@ struct PanelView: View {
             switchSetting(t(.settingsVpnHoldOff), isOn: $vpnHoldOff)
             SettingsNote(text: t(.settingsVpnHoldOffNote))
         }
-    }
-
-    private var networkSettings: some View {
-        VStack(spacing: 14) {
-            switchSetting(t(.settingsNetworkAsk), isOn: $networkAsk)
-            SettingsNote(text: t(.settingsNetworkAskNote))
-        }
-        .onChange(of: networkAsk) { _, _ in model.networkFilter.syncAsking() }
     }
 
     private var ocrSettings: some View {

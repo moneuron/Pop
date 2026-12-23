@@ -1043,7 +1043,6 @@ enum PluginText: Int, CaseIterable {
 
 enum PluginCopy {
     static func text(_ key: PluginText, _ language: AppLanguage = L10n.current) -> String {
-        if let library = PluginLibraryCopy.text(key, language) { return library }
         if key == .memoryError { return L10n.gluedPluginText(memoryError(language), language) }
         let values: [String]
         switch language {

@@ -2,7 +2,6 @@ import AppKit
 import Combine
 import SwiftUI
 import HopCore
-import HopPluginAPI
 import OSLog
 
 /// What asked Hop to quit, for the line `applicationShouldTerminate` logs.
@@ -18,9 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // in safe mode the model (and everything that could crash) is never created at all
     lazy var model = AppModel()
     private let reminders = ReminderScheduler()
-    /// Command and state files an outside agent reads and writes.
-    private var agent: AgentBridge?
-    /// Picks up to-do edits made outside the app, so a task an agent appends to
+    /// Picks up to-do edits made outside the app, so a task edited in
     /// todos.json shows up instead of being overwritten by the next save.
     private var todosWatcher: FileWatcher?
     /// Drives reminder firing independently of the notification centre, so a
@@ -44,15 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var prompterWindow: PrompterWindowController?
     private var prompterMenuBarItems: PrompterMenuBarItems?
     private var prompterActivationObserver: NSObjectProtocol?
-    private var networkWindow: NSWindow?
-    private var soundWindow: NSWindow?
     private var clipboardPicker: ClipboardPickerWindow?
     private var coolingWindow: CoolingWindow?
-    private var soundContentHeight: CGFloat = 0
-    private var soundExpectedHeight: CGFloat = 320
-    private var soundUserResized = false
-    private var soundNeedsCenter = true
-    private var soundActivationObserver: NSObjectProtocol?
     private var uninstallUserResized = false
     private var uninstallExpectedHeight: CGFloat = 0
     private var uninstallHeightSink: AnyCancellable?
@@ -88,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var dockWindows: [NSWindow] {
         var list = [settingsWindow, torrentAddWindow, converterWindow,
                     archiveWindow, uninstallWindow, screenTextWindow, prompterScriptsWindow,
-                    networkWindow, soundWindow, coolingWindow, onboardingWindow].compactMap { $0 }
+                    coolingWindow, onboardingWindow].compactMap { $0 }
         list.append(contentsOf: finderArchiveWindows.values.map(\.window))
         list.append(contentsOf: shotWindows.windows)
         return list
@@ -128,11 +118,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let window = dockWindows.first(where: \.isMiniaturized)
                 ?? dockWindows.first(where: \.isVisible)
                 ?? dockWindows.first else { return false }
-        if window === soundWindow {
-            window.deminiaturize(nil)
-            showSoundWindow()
-            return false
-        }
         window.deminiaturize(nil)
         enterDockMode()
         NSApp.activate(ignoringOtherApps: true)
@@ -168,16 +153,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// The file surface an agent talks to, plus the watcher that makes a hand
-    /// edit of todos.json visible while the app is running.
-    private func startAgentBridge() {
+    /// Watcher that makes a hand edit of todos.json visible while the app is running.
+    private func startTodosWatcher() {
         guard !Snapshot.active else { return }
         let todos = model.todos
-        let bridge = AgentBridge(directory: todos.storeDirectory)
-        bridge.onOpenPanel = { [weak self] in self?.statusController?.togglePanel() }
-        bridge.start(model: model)
-        agent = bridge
-
         let watcher = FileWatcher(url: todos.storeDirectory.appendingPathComponent("todos.json")) {
             Task { @MainActor in todos.reloadFromDisk() }
         }
@@ -298,7 +277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the controllers were built before the launch migrations wrote the layout
         ModuleActivation.announceChange()
         startReminders()
-        startAgentBridge()
+        startTodosWatcher()
 
         let hotkeys = HotkeyManager.shared
         hotkeys.setHandler(ModuleCatalog.panelAction) { [weak self] in
@@ -307,14 +286,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for (module, handler) in moduleHotkeyHandlers() {
             guard let action = ModuleCatalog.open(module) else { continue }
             hotkeys.setHandler(action, handler)
-        }
-        if let action = ModuleCatalog.module("sound")?.actions.first(where: { $0.id == "muteMic" }) {
-            hotkeys.setHandler(action) { [weak self] in
-                guard let self else { return }
-                self.model.activity.note()
-                self.model.sound.toggleMute(.input)
-                if self.model.sound.failure != nil { self.showMicrophoneWindow() }
-            }
         }
         if let shot = ModuleCatalog.module("shot") {
             let modes: [String: CaptureController.Mode] = [
@@ -411,27 +382,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.model.settingsSectionRequest = SettingsSelection.permissions.id
             self.showSettingsWindow()
         }
-        model.openSoundWindow = { [weak self] in self?.showSoundWindow() }
         model.openCoolingWindow = { [weak self] in self?.showCoolingWindow() }
         Task {
             await CoolingController.shared.resumeRegistration()
             CoolingController.shared.checkPermissions()
-        }
-        model.soundMixer.resumeIfEnabled()
-        model.soundStatus.setEnabled(ModuleActivation.isOn("sound"))
-        soundActivationObserver = NotificationCenter.default.addObserver(
-            forName: ModuleActivation.didChange, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                let enabled = ModuleActivation.isOn("sound")
-                self.model.soundStatus.setEnabled(enabled)
-                if enabled { self.model.soundMixer.resumeIfEnabled(); return }
-                self.model.soundCallMix.close()
-                self.model.sound.close()
-                self.model.soundMixer.suspend(); self.model.soundMixer.close()
-                self.soundWindow?.close()
-            }
         }
         model.openConverterWindow = { [weak self] in
             self?.showConverterWindow()
@@ -467,9 +421,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.model.prompter.moduleActivationChanged() }
         }
-        model.openNetworkWindow = { [weak self] in
-            self?.showNetworkWindow()
-        }
         model.openScreenTextWindow = { [weak self] in
             self?.showScreenTextWindow()
         }
@@ -477,23 +428,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.setScreenTextWindowAside(selecting)
         }
         model.screenText.watchWarmUp()
-        #if DEBUG
-        // `Hop --netfilter-selftest` (a dev build from /Applications): installs the
-        // filter with one rule, curl → example.com denied, to check the path end to end.
-        if CommandLine.arguments.contains("--netfilter-selftest") {
-            model.networkFilter.setRules([NetworkRule(app: "com.apple.curl", host: "example.com", action: .deny)])
-            model.networkFilter.switchOn()
-        }
-        if CommandLine.arguments.contains("--netfilter-off") {
-            model.networkFilter.switchOff()
-        }
-        // `Hop --netfilter-set-rules <file>` replaces the rules, to test them end to end.
-        if let i = CommandLine.arguments.firstIndex(of: "--netfilter-set-rules"),
-           CommandLine.arguments.count > i + 1,
-           let text = try? String(contentsOfFile: CommandLine.arguments[i + 1], encoding: .utf8) {
-            model.networkFilter.setRules(NetworkRuleFile.parse(text))
-        }
-        #endif
         model.openTorrentAddSheet = { [weak self] source in
             self?.showTorrentAddWindow(source)
         }
@@ -567,11 +501,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if abs(height - self.uninstallExpectedHeight) > 1 {
                         self.uninstallUserResized = true
                     }
-                } else if resized === self.soundWindow {
-                    let height = resized.contentRect(forFrameRect: resized.frame).height
-                    if SoundWindowLayout.isUserResize(contentHeight: height, expectedHeight: self.soundExpectedHeight) {
-                        self.soundUserResized = true
-                    }
                 } else if resized === self.screenTextWindow {
                     let height = resized.contentRect(forFrameRect: resized.frame).height
                     if abs(height - self.screenTextExpectedHeight) > 1 {
@@ -589,7 +518,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if closing === self.converterWindow { self.converterUserResized = false }
                 if closing === self.archiveWindow { self.archiveUserResized = false }
                 if closing === self.uninstallWindow { self.uninstallUserResized = false }
-                if closing === self.soundWindow { self.soundUserResized = false }
                 if closing === self.coolingWindow { CoolingController.shared.close() }
                 if closing === self.screenTextWindow { self.screenTextUserResized = false }
             }
@@ -611,10 +539,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if CommandLine.arguments.contains("--open-cooling") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showCoolingWindow() }
-            }
-            if CommandLine.arguments.contains("--open-sound")
-                || (Bundle.main.object(forInfoDictionaryKey: "HopOpenSoundAtLaunch") as? Bool == true) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showSoundWindow() }
             }
             if CommandLine.arguments.contains("--open-converter") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
@@ -689,7 +613,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the add sheet is wired. Only now flush any .torrent/magnet URLs that
         // arrived during a cold launch (see `application(_:open:)`). Not reached in
         // safe mode — that path returns above, so buffered opens stay dropped.
-        model.plugins.start()
         flushPendingOpens()
 
         // Repopulate the torrent list from the engine's persisted session, so a
@@ -746,7 +669,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.model.activity.note()
                 self?.model.keyboardLock.lock()
             },
-            "sound": { [weak self] in self?.showSoundWindow() },
             "clipboard": { [weak self] in self?.showClipboardPicker() },
             "convert": { [weak self] in self?.showConverterWindow() },
             "archive": { [weak self] in self?.showArchiveWindow() },
@@ -1002,7 +924,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applyAppTheme(refreshIcon: Bool = true) {
         statusController?.applyTheme()
         settingsWindow?.appearance = NSAppearance(named: Theme.isDark ? .darkAqua : .aqua)
-        for window in [soundWindow, coolingWindow].compactMap({ $0 }) {
+        if let window = coolingWindow {
             window.appearance = NSAppearance(named: Theme.isDark ? .darkAqua : .aqua)
             window.backgroundColor = NSColor(Theme.background)
         }
@@ -1200,113 +1122,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         adjustArchiveHeight()
-    }
-
-    /// SPEC: docs/spec.md — "Sound", shared device controls and persistent app routing.
-    private func showSoundWindow() {
-        guard ModuleActivation.isOn("sound") else { return }
-        model.activity.note()
-        if soundWindow == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 320),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            window.title = L10n.t(.soundLabel, L10n.current).capitalizedFirst
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-            window.isReleasedWhenClosed = false
-            window.isMovableByWindowBackground = false
-            let host = NSHostingController(rootView: SoundWindowView(sound: model.sound, onHeightChange: { [weak self] height in
-                self?.soundContentHeight = height
-                self?.adjustSoundHeight()
-            })
-                .environmentObject(model).hopLayoutDirection())
-            host.sizingOptions = []
-            window.contentViewController = host
-            window.contentMinSize = NSSize(width: 480, height: 240)
-            window.setContentSize(NSSize(width: 520, height: 320))
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,
-                object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.model.soundCallMix.close()
-                    self.model.soundMixer.close()
-                    self.model.sound.close()
-                }
-            }
-            soundWindow = window
-        }
-        guard let window = soundWindow else { return }
-        window.appearance = NSAppearance(named: Theme.isDark ? .darkAqua : .aqua)
-        window.backgroundColor = NSColor(Theme.background)
-        model.sound.open()
-        model.soundMixer.open()
-        model.soundCallMix.open()
-        if !window.isVisible {
-            soundNeedsCenter = true
-            window.contentViewController?.view.layoutSubtreeIfNeeded()
-        }
-        enterDockMode()
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-        adjustSoundHeight()
-    }
-
-    private func adjustSoundHeight() {
-        guard let window = soundWindow, !soundUserResized, soundContentHeight > 80,
-              let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
-        let current = window.frame
-        let content = window.contentRect(forFrameRect: current)
-        let topInset = window.contentView?.safeAreaInsets.top ?? 0
-        let frame = SoundWindowLayout.frame(current: current, contentHeight: soundContentHeight + topInset,
-                                           chromeHeight: current.height - content.height,
-                                           visible: visible, centered: soundNeedsCenter)
-        soundNeedsCenter = false
-        soundExpectedHeight = window.contentRect(forFrameRect: frame).height
-        if abs(frame.height - current.height) > 2 || frame.origin != current.origin {
-            window.setFrame(frame, display: true)
-        }
-    }
-
-    private func showMicrophoneWindow() {
-        showSoundWindow()
-    }
-
-    /// SPEC: docs/spec.md — "Network access", the window.
-    private func showNetworkWindow() {
-        model.activity.note()
-        if networkWindow == nil {
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 740, height: 600),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                backing: .buffered, defer: false
-            )
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-            window.isReleasedWhenClosed = false
-            let host = NSHostingController(
-                rootView: NetworkWindowView(network: model.networkFilter, lang: L10n.current)
-                    .environmentObject(model)
-                    .hopLayoutDirection()
-            )
-            host.sizingOptions = []
-            window.contentViewController = host
-            window.contentMinSize = NSSize(width: 660, height: 360)
-            NotificationCenter.default.addObserver(
-                forName: NSWindow.willCloseNotification, object: window, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.model.networkFilter.unwatch() }
-            }
-            networkWindow = window
-        }
-        guard let window = networkWindow else { return }
-        window.appearance = NSAppearance(named: Theme.isDark ? .darkAqua : .aqua)
-        if !window.isVisible {
-            window.setContentSize(NSSize(width: 740, height: 600))
-            window.center()
-        }
-        model.networkFilter.watch()
-        enterDockMode()
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
     }
 
     /// The uninstaller window: an app goes in (dropped or picked), everything it
@@ -1577,7 +1392,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         prompterScriptsModel?.flush()
         if statusController != nil { model.prompter.rememberPlaceOnQuit() }
-        if appDidFinishLaunching { model.plugins.shutdown() }
         LaunchGuard.markStable()
         // Kill the torrent engine on a clean quit: rqbit is a child process that
         // would otherwise be reparented to launchd and keep holding its fixed
@@ -1585,8 +1399,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Guard on statusController (set only on a normal launch) so we never
         // force-create the lazy model in safe mode. A crash/SIGKILL still orphans
         // the engine — TorrentEngineProcess reaps those on the next start.
-        model.soundCallMix.shutdown()
-        if statusController != nil { model.tracker.flushWrites(); model.soundStatus.setEnabled(false); model.sound.close(); model.soundMixer.suspend(); model.torrent.stopEngine() }
+        if statusController != nil { model.tracker.flushWrites(); model.torrent.stopEngine() }
     }
 
     // MARK: - Opening archives, .torrent files and magnet: links (Launch Services)
@@ -1633,23 +1446,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// compact progress window, while non-archive URLs keep their existing
     /// torrent/magnet route.
     private func processOpenBatch(_ urls: [URL]) {
-        let plugins = urls.filter { $0.isFileURL && $0.pathExtension.lowercased() == "hopplugin" }
-        for url in plugins {
-            do {
-                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max
-                guard size <= 1_048_576 else { throw PluginError.invalidPackage }
-                model.plugins.install(try Data(contentsOf: url), origin: "local")
-            } catch { model.plugins.error = PluginError.invalidPackage.rawValue }
-        }
-        if !plugins.isEmpty { model.settingsSectionRequest = "plugins"; showSettingsWindow() }
-        // hop:// links come from Shortcuts, scripts, or anything that can run
-        // `open`. Same command vocabulary as the command file, one parser for both.
-        let hopLinks = urls.filter { AgentCommandParser.urlSchemes.contains($0.scheme?.lowercased() ?? "") }
-        for link in hopLinks {
-            guard let command = AgentCommandParser.parse(url: link) else { continue }
-            agent?.perform(command)
-        }
-
         let archives = urls.filter {
             $0.isFileURL
                 && ((try? $0.resourceValues(
@@ -1659,7 +1455,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !archives.isEmpty {
             showFinderArchiveProgress(for: archives)
         }
-        for url in urls where !archives.contains(url) && !hopLinks.contains(url) {
+        for url in urls where !archives.contains(url) {
             processOpen(url)
         }
     }
@@ -2024,7 +1820,6 @@ struct HopApp: App {
         AwakeUpdateHandoff.runIfRequested()
         DevRemoval.runIfRequested()
         HardwareDiagnostics.runIfRequested()
-        PluginDiagnostics.runIfRequested()
         // SPEC: docs/spec.md — "Versioning": packaging reads metadata without launching the app.
         if CommandLine.arguments.contains("--preparing-version") {
             guard let version = ReleaseNews.preparing(notes: L10n.t(.docNews, .en),

@@ -127,10 +127,6 @@ public enum ModuleCatalog {
             ModuleAction(id: "open", storageKey: "hotkey_convert", hotKeyID: 21,
                          defaultCombo: ModuleCombo(keyCode: 8, modifiers: controlOption)),
         ]),
-        ModuleEntry(id: "sound", guideLetter: "b", actions: [
-            ModuleAction(id: "open", storageKey: "hotkey_sound", hotKeyID: 60),
-            ModuleAction(id: "muteMic", storageKey: "hotkey_sound_micMute", hotKeyID: 61),
-        ]),
         ModuleEntry(id: "windows", guideLetter: "w", actions: zoneActions),
         ModuleEntry(id: "speedtest", guideLetter: "s", actions: []),
         ModuleEntry(id: "torrent", guideLetter: "d", actions: []),
@@ -163,7 +159,6 @@ public enum ModuleCatalog {
                          defaultCombo: ModuleCombo(keyCode: 40, modifiers: controlOption)),
         ]),
         ModuleEntry(id: "vpn", hiddenOnFirstRun: true, guideLetter: "n", actions: []),
-        ModuleEntry(id: "network", guideLetter: "x", actions: []),
         ModuleEntry(id: "uninstall", guideLetter: "u", actions: [
             ModuleAction(id: "open", storageKey: "hotkey_uninstall", hotKeyID: 27,
                          defaultCombo: ModuleCombo(keyCode: 32, modifiers: controlOption)),
@@ -220,14 +215,14 @@ public enum ModuleCatalog {
     /// and the zones are the one row that belongs lower still.
     /// SPEC: docs/spec.md — "Modules".
     public static let defaultModuleOrder =
-        "timer,awake,clipboard,vpn,keyboard,ocr,convert,sound,prompter,shot,annotate,windows,speedtest,torrent,color,archive"
+        "timer,awake,clipboard,vpn,keyboard,ocr,convert,prompter,shot,annotate,windows,speedtest,torrent,color,archive"
 
     /// Modules that own settings beyond the on/off switch.
     /// SPEC: docs/spec.md — "The module page (settings window)".
     public static let modulesWithSettings: Set<String> = [
         "timer", "system", "awake", "clipboard", "color", "tracker",
         "todos", "vpn", "convert", "archive", "torrent", "windows",
-        "shot", "annotate", "ocr", "network", "sound", "prompter",
+        "shot", "annotate", "ocr", "prompter",
     ]
 
     public static func hasSettings(_ id: String) -> Bool {
@@ -258,8 +253,8 @@ public enum ModuleCatalog {
         OnboardingGroup(titleID: "onbGroupScreen", modules: ["clipboard", "color", "ocr"]),
         OnboardingGroup(titleID: "onbGroupMarkup", modules: ["shot", "annotate"]),
         OnboardingGroup(titleID: "onbGroupMac", modules: ["system", "awake", "keyboard"]),
-        OnboardingGroup(titleID: "onbGroupSoundCamera", modules: ["sound", "prompter"]),
-        OnboardingGroup(titleID: "onbGroupNetwork", modules: ["speedtest", "vpn", "torrent", "network"]),
+        OnboardingGroup(titleID: "onbGroupSoundCamera", modules: ["prompter"]),
+        OnboardingGroup(titleID: "onbGroupNetwork", modules: ["speedtest", "vpn", "torrent"]),
         OnboardingGroup(titleID: "onbGroupDesk", modules: ["windows", "apps", "uninstall"]),
     ]
 
@@ -269,8 +264,8 @@ public enum ModuleCatalog {
             .init(id: "time", modules: ["timer", "tracker", "todos"]),
             .init(id: "files", modules: ["clipboard", "convert", "archive"]),
             .init(id: "screen", modules: ["color", "ocr", "shot", "annotate", "prompter", "windows"]),
-            .init(id: "system", modules: ["system", "awake", "keyboard", "sound", "uninstall"]),
-            .init(id: "network", modules: ["speedtest", "vpn", "torrent", "network"]),
+            .init(id: "system", modules: ["system", "awake", "keyboard", "uninstall"]),
+            .init(id: "network", modules: ["speedtest", "vpn", "torrent"]),
         ]
         return groups.map { group in
             SettingsModuleGroup(id: group.id, modules: group.modules.sorted {

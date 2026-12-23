@@ -7,8 +7,6 @@ public enum ModulePermission: String, Codable, Equatable, Hashable, Sendable, Ca
     case accessibility
     /// Reading the pixels of the screen: capture and markup.
     case screen
-    /// Input metering and mute: the sound module.
-    case microphone
 }
 
 /// What a module costs and what an agent can do with it, as data. SPEC:
@@ -24,7 +22,6 @@ public enum ModuleCatalogMeta {
         "ocr": [.screen],
         "shot": [.screen],
         "annotate": [.screen],
-        "sound": [.microphone],
     ]
 
     /// The permission set of one module, empty when it costs nothing.
@@ -45,9 +42,7 @@ public enum ModuleCatalogMeta {
     /// Modules an agent can drive through the protocol-2 verbs: the ones
     /// with a confirmed verb surface today. This is what the catalog row's
     /// automation note is built from — a module absent here is manual only.
-    public static let agentControllable: Set<String> = [
-        "timer", "todos", "tracker", "sound", "prompter",
-    ]
+    public static let agentControllable: Set<String> = []
 
     public static func isAgentControllable(_ module: String) -> Bool {
         agentControllable.contains(module)

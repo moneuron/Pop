@@ -2,7 +2,6 @@ import Combine
 import Foundation
 import CoreGraphics
 import HopCore
-import HopPluginAPI
 
 @MainActor
 final class AppModel: ObservableObject {
@@ -10,24 +9,6 @@ final class AppModel: ObservableObject {
     static var sharedKeepAwake: KeepAwakeController?
 
     let engine = TimerEngine()
-    lazy var plugins = PluginManager(engine: engine,
-        directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(Bundle.storageIdentifier).appendingPathComponent("Plugins", isDirectory: true),
-        transport: PluginRuntimeClient(), system: { [weak self] in
-            guard let self, ModuleActivation.isOn("system") else { return .object(["cpu": .null, "memory": .null]) }
-            let sample = self.stats.sample
-            let cpu = sample.cpuLoad.flatMap { $0.isFinite && (0...1).contains($0) ? $0 : nil }
-            var memory: Double?
-            if let used = sample.memUsed, let total = sample.memTotal, total > 0 {
-                let fraction = used / total
-                if fraction.isFinite && (0...1).contains(fraction) { memory = fraction }
-            }
-            return .object(["cpu": cpu.map(PluginValue.number) ?? .null, "memory": memory.map(PluginValue.number) ?? .null])
-        }, changed: { [weak self] themeChanged in
-            guard let self else { return }
-            if themeChanged { self.themeVersion += 1; self.refreshTheme?() }
-            self.objectWillChange.send()
-        })
     let keepAwake: KeepAwakeController
     let stats: SystemStatsController
     let clipboard: ClipboardController
@@ -37,16 +18,10 @@ final class AppModel: ObservableObject {
     let torrent = TorrentController()
     let tracker: TrackerController
     let todos: TodosController
-    let soundStatus: SoundMuteStatus
-    let sound: SoundController
-    let soundCallMix: SoundCallMixController
-    let soundMixer: SoundMixerController
-    let soundInput: SoundInputCoordinator
     /// Modules that PRODUCE clipboard entries; they take the clipboard
     /// controller, so they are built in `init` after it exists.
     let colorPicker: ColorPickerController
     let screenText: ScreenTextController
-    let networkFilter = NetworkFilterController()
     let shot = CaptureController()
     let annotate = ScreenAnnotateController()
     let prompter = PrompterController()
@@ -67,9 +42,6 @@ final class AppModel: ObservableObject {
         return timerBusy || (keepAwake.isActive && keepAwake.until != nil) || tracker.isTracking || converter.busy || archiveBusy
             || speedTest.isRunning || screenText.isBusy || captureBusy || annotate.isUp || keyboardLock.isLocked
             || uninstallBusy || torrent.busyForUpdate || CoolingController.shared.blocksUpdates
-            || sound.checking || sound.requestingAccess || sound.playing || sound.hasRecording
-            || soundCallMix.running || soundCallMix.starting || soundCallMix.requestingMicrophone
-            || (soundMixer.running && soundMixer.apps.contains { $0.sourceRunning })
     }
 
     /// Last time the user actively touched Hop. The updater installs a found
@@ -127,16 +99,7 @@ final class AppModel: ObservableObject {
     var panelContentSizeWillChange: ((CGSize) -> Void)?
     /// Open the standalone settings window.
     var openSettingsWindow: (() -> Void)?
-    var openSoundWindow: (() -> Void)?
     var openCoolingWindow: (() -> Void)?
-
-    /// Removing and re-adding the module must not revive a previous capture.
-    func stopSoundMixers() {
-        soundCallMix.close()
-        sound.close()
-        soundMixer.stop()
-    }
-    @Published var soundPageRequest: SoundDirection?
     /// Open the standalone converter window.
     var openConverterWindow: (() -> Void)?
     /// Open the standalone archive window — a drop target that survives a drag,
@@ -147,7 +110,6 @@ final class AppModel: ObservableObject {
     var openUninstallWindow: (() -> Void)?
     /// Open the prompter's scripts window.
     var openPrompterScriptsWindow: (() -> Void)?
-    var openNetworkWindow: (() -> Void)?
     /// Open the recognition window: where a picture is dropped or pasted, and
     /// where the recognized text is shown.
     var openScreenTextWindow: (() -> Void)?
@@ -172,16 +134,10 @@ final class AppModel: ObservableObject {
 
     private var forwarders: [AnyCancellable] = []
 
-    func startQuickInput() {
-        soundInput.startQuickInput()
-    }
-
     /// A preview model feeds the onboarding's live module pictures: the same
     /// controllers, with staged data, reading and writing nothing of the user's.
     /// SPEC: docs/spec.md — "Onboarding", the module preview.
-    init(preview: Bool = false, soundController: SoundController? = nil,
-         mixerController: SoundMixerController? = nil, callController: SoundCallMixController? = nil,
-         soundEnabled: (() -> Bool)? = nil) {
+    init(preview: Bool = false) {
         keepAwake = preview ? KeepAwakeController(demo: true) : KeepAwakeController()
         stats = SystemStatsController(demo: preview)
         clipboard = ClipboardController(demo: preview)
@@ -190,16 +146,6 @@ final class AppModel: ObservableObject {
         vpn = VPNController(demo: preview)
         speedTest = preview ? SpeedTestController(demo: true) : SpeedTestController()
         appShelves = AppShelvesController(demo: preview)
-        soundStatus = SoundMuteStatus()
-        sound = soundController ?? SoundController(enabled: { preview || ModuleActivation.isOn("sound") }, status: soundStatus)
-        soundMixer = mixerController ?? SoundMixerController(enabled: { !preview && ModuleActivation.isOn("sound") })
-        soundCallMix = callController ?? SoundCallMixController(defaults: preview ? nil : .standard)
-        soundInput = SoundInputCoordinator(sound: sound, mixer: soundMixer, call: soundCallMix,
-            enabled: soundEnabled ?? { !preview && ModuleActivation.isOn("sound") })
-        if preview {
-            if soundController == nil { sound.stageDemo() }
-            if mixerController == nil { soundMixer.stageDemo() }
-        }
         colorPicker = ColorPickerController(clipboard: clipboard)
         screenText = ScreenTextController(clipboard: clipboard)
         holdDraw = preview ? nil : HoldDrawController(
@@ -244,12 +190,6 @@ final class AppModel: ObservableObject {
             .sink { [weak self] in self?.clockStateChanged() })
         forwarders.append(keepAwake.objectWillChange.sink { [weak self] in
             self?.panelModuleChanged()
-        })
-        forwarders.append(soundMixer.objectWillChange.sink { [weak self] in
-            self?.panelModuleChanged()
-        })
-        forwarders.append(soundCallMix.objectWillChange.sink { [weak self] in
-            self?.windowModuleChanged()
         })
         forwarders.append(updater.objectWillChange.sink { [weak self] in
             self?.panelModuleChanged()
@@ -298,13 +238,12 @@ final class AppModel: ObservableObject {
         forwarders.append(converter.$busy.dropFirst().sink { [weak self] _ in
             self?.activity.note()
         })
-        engine.onFinish = { [weak self] in
+        engine.onFinish = {
             MediaPauser.pauseIfEnabled() // silence first, then our alert
             // the finish sound plays EXACTLY ONCE — no repeat timer. The blink
             // (bell + digits) carries the "still finished" cue until the panel
             // is opened (acknowledged), reset, or a new start.
             Alerts.fire(mode: AlertMode.current, categoryID: ReminderScheduler.timerCategoryID)
-            self?.plugins.timerFinished()
         }
         NotificationCenter.default.addObserver(forName: ModuleActivation.timerPlusFiveRequested, object: nil, queue: .main) { [weak self] _ in
             // +5 on the expiry banner: a fresh five-minute countdown, not an

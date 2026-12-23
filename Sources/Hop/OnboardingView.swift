@@ -380,8 +380,6 @@ struct OnboardingView: View {
     @ViewBuilder
     private func previewBody(_ key: String?) -> some View {
         switch key {
-        case "sound":
-            SoundOnboardingArt(lang: lang)
         case "prompter":
             PrompterArt()
         case "convert":
@@ -396,8 +394,6 @@ struct OnboardingView: View {
             AnnotateArt(lang: lang)
         case "keyboard":
             KeyboardLockArt(lang: lang)
-        case "network":
-            NetworkArt(lang: lang)
         case "uninstall":
             UninstallWindowView(uninstall: previewModel.uninstall, lang: lang, preview: true)
                 .environmentObject(previewModel)

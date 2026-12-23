@@ -57,10 +57,6 @@ enum Snapshot {
 
     static func runIfRequested() {
         let args = CommandLine.arguments
-        if args.contains("--agent-contract") {
-            do { FileHandle.standardOutput.write(try AgentCapabilitiesV2.data()); exit(0) }
-            catch { exit(1) }
-        }
 
         // `Hop --uninstall-scan /Applications/Foo.app` prints what the uninstaller
         // would find, with sizes and flags, and exits. This is how the module is
@@ -538,9 +534,6 @@ enum Snapshot {
         }
 
         let model = AppModel()
-        if let i = args.firstIndex(of: "--network-state"), args.count > i + 1 {
-            model.networkFilter.stageForSnapshot(args[i + 1])
-        }
         if wantsTorrents, !args.contains("--torrents-empty") {
             model.torrent.loadDemo(demoTorrents(includeMissing: args.contains("--torrents-states")))
             if args.contains("--torrents-remove") {
@@ -655,7 +648,7 @@ enum Snapshot {
             || onlyModule != nil || wantsOverview {
             var keep: Set<String> = []
             if wantsOverview {
-                keep = ["color", "ocr", "keyboard", "archive", "vpn", "uninstall", "network", "sound", "shot", "annotate", "prompter"]
+                keep = ["color", "ocr", "keyboard", "archive", "vpn", "uninstall", "shot", "annotate", "prompter"]
             }
             if wantsColors { keep.insert("color") }
             if wantsOcr { keep.insert("ocr") }
@@ -664,7 +657,7 @@ enum Snapshot {
             // no-op unless --only names one of these four; the rest are hidden
             // through their legacy keys above
             if let onlyModule { keep.insert(onlyModule) }
-            for key in ["color", "ocr", "keyboard", "archive", "vpn", "uninstall", "network", "sound", "shot", "annotate", "prompter"] {
+            for key in ["color", "ocr", "keyboard", "archive", "vpn", "uninstall", "shot", "annotate", "prompter"] {
                 if keep.contains(key) {
                     PanelView.activateStoredModule(key)
                 } else {
@@ -792,27 +785,6 @@ enum Snapshot {
             }
             .padding(14)
             .background(Theme.panelBackground))
-        } else if args.contains("--network-question") {
-            model.networkFilter.stageQuestionForSnapshot()
-            content = AnyView(NetworkQuestionCard(network: model.networkFilter, lang: L10n.current)
-                .padding(20)
-                .background(Theme.panelBackground))
-        } else if args.contains("--window-sound") || args.contains("--window-microphone") {
-            let state = args.firstIndex(of: "--sound-state").flatMap { i in args.count > i + 1 ? args[i + 1] : nil }
-            model.sound.stageDemo(state ?? "idle")
-            model.soundMixer.stageDemo(enabled: !args.contains("--sound-output-off"))
-            if args.contains("--sound-mix-on") { model.soundCallMix.stageDemo(model.soundMixer.apps) }
-            if state == "source-list" || state == "source-list-many" {
-                model.soundCallMix.setSourcePinned(true, source: .device("mic"), name: "Mac microphone")
-                model.soundCallMix.setSourceHidden(true, source: .device("phone"), name: "iPhone Microphone")
-            }
-            let width = args.firstIndex(of: "--sound-width").flatMap { i in args.count > i + 1 ? Double(args[i + 1]) : nil } ?? 520
-            content = AnyView(SoundWindowView(sound: model.sound, initialInput: args.contains("--window-microphone")).environmentObject(model)
-                .frame(width: min(720, max(480, width))).fixedSize(horizontal: false, vertical: true))
-        } else if args.contains("--window-network") {
-            content = AnyView(NetworkWindowView(network: model.networkFilter, lang: L10n.current, preview: true)
-                .environmentObject(model)
-                .frame(width: 740, height: [.on, .off].contains(model.networkFilter.state) ? 980 : 420))
         } else if args.contains("--window-ocr") {
             content = AnyView(ScreenTextWindowView().environmentObject(model)
                 .frame(width: 560))

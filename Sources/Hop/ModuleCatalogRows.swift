@@ -143,7 +143,6 @@ struct ModuleCatalogRows: View {
         switch permission {
         case .accessibility: return "accessibility"
         case .screen: return "rectangle.dashed"
-        case .microphone: return "mic"
         }
     }
 
@@ -151,7 +150,6 @@ struct ModuleCatalogRows: View {
         switch permission {
         case .accessibility: return t(.permAccessibilityTitle)
         case .screen: return t(.permScreenTitle)
-        case .microphone: return t(.soundInput)
         }
     }
 

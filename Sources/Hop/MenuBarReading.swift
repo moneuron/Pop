@@ -62,8 +62,7 @@ struct MenuBarReading {
             let total = samples.reduce(0.0) { $0 + Double(max(0, $1.totalBytes)) }
             let progress = samples.reduce(0.0) { $0 + Double(max(0, min($1.progressBytes, $1.totalBytes))) }
             value = total > 0 ? "\(active.count) · " + String(format: "%.0f%%", progress / total * 100) : "—"
-        case .outputMix: value = model.soundMixer.running ? "✓" : "—"
-        case .inputMix: value = model.soundCallMix.running ? "✓" : "—"
+        case .outputMix, .inputMix: value = "—"
         default:
             return sensor(metric, sample: model.stats.sample, detailed: detailed, lang: lang, temperatureUnit: temperatureUnit)
         }

@@ -40,7 +40,7 @@ enum MenuBarLoadSelfTest {
         let model = AppModel(preview: true)
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.isVisible = false
-        defer { model.engine.reset(); model.soundCallMix.shutdown(); NSStatusBar.system.removeStatusItem(item) }
+        defer { model.engine.reset(); NSStatusBar.system.removeStatusItem(item) }
         let controller = StatusItemController(model: model, statusItem: item)
         controller.refreshButton()
         var results: [(name: String, cpu: Double, limit: Double)] = []
