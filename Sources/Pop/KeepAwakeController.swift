@@ -40,10 +40,11 @@ final class KeepAwakeController: ObservableObject {
 
     private var assertionID: IOPMAssertionID = 0
     private var hasAssertion = false
-    /// Lid mode — visible to the UI: laptop icon in the module row.
+    /// Lid mode — visible to the UI: toggle in the Awake section.
     @Published private(set) var lidApplied = false { didSet { syncAppNap() } }
     @Published private(set) var lidChanging = false { didSet { syncAppNap() } }
     @Published private(set) var pendingLidTarget: Bool?
+    @Published private(set) var lidError: String?
     private var lidOperation = UUID()
     private var removingLidRule = false
 
@@ -189,8 +190,23 @@ final class KeepAwakeController: ObservableObject {
         _ = createAssertion()
     }
 
-    /// Lid mode is enabled EXPLICITLY via a button; the admin password is
-    /// requested at most once to install a narrowly scoped sudoers rule.
+    func clearLidError() {
+        lidError = nil
+    }
+
+    /// Snapshot seam for rendering exact Awake & Closed-lid UI states.
+    func setSnapshotState(active: Bool, selected: Option? = nil, remaining: TimeInterval? = nil,
+                          lidApplied: Bool = false, lidChanging: Bool = false,
+                          pendingLidTarget: Bool? = nil, lidError: String? = nil) {
+        self.isActive = active
+        self.selected = selected
+        self.until = remaining.map { Date().addingTimeInterval($0) }
+        self.lidApplied = lidApplied
+        self.lidChanging = lidChanging
+        self.pendingLidTarget = pendingLidTarget
+        self.lidError = lidError
+    }
+
     func toggleLid() {
         setLidEnabled(!(pendingLidTarget ?? lidApplied))
     }
@@ -225,6 +241,7 @@ final class KeepAwakeController: ObservableObject {
     private func applyLidSleepDisabled(_ disabled: Bool, playCue: Bool = true) {
         let operation = UUID()
         lidOperation = operation
+        lidError = nil
         lidChanging = true
         pendingLidTarget = disabled
         let applier = self.lidApplier
@@ -241,6 +258,7 @@ final class KeepAwakeController: ObservableObject {
             if succeeded {
                 let changed = self.lidApplied != disabled
                 self.lidApplied = disabled
+                self.lidError = nil
                 if applier == nil {
                     UserDefaults.standard.set(disabled, forKey: Self.lidPendingKey)
                 }
@@ -248,6 +266,8 @@ final class KeepAwakeController: ObservableObject {
                 if playCue && changed {
                     Sounds.awakeCue(on: disabled)
                 }
+            } else {
+                self.lidError = L10n.t(.awakeLidFailed, L10n.current)
             }
         }
     }

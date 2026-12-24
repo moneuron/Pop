@@ -9,9 +9,9 @@ import SwiftUI
 struct SteadyField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String = ""
-    var size: CGFloat = 11
+    var size: CGFloat = 12
     var weight: NSFont.Weight = .regular
-    var monospaced = true
+    var monospaced = false
     var alignment: NSTextAlignment = .natural
     var colour: Color?
     /// Two-way: set it to put the caret in, and it comes back false when the
@@ -83,7 +83,7 @@ struct SteadyField: NSViewRepresentable {
         }
         field.font = monospaced
             ? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
-            : NSFont.systemFont(ofSize: size, weight: weight)
+            : NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
         field.alignment = alignment
         field.textColor = colour.map { NSColor($0) } ?? .labelColor
         let paragraph = NSMutableParagraphStyle()

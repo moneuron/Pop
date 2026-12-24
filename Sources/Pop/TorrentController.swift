@@ -25,8 +25,23 @@ final class TorrentController: ObservableObject {
     private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     @Published private(set) var torrents: [TorrentItem] = []
+    @Published private(set) var engineStarting = false
+    @Published private(set) var fetchingMetadata = false
+    @Published private(set) var engineError: String?
     private var removals = TorrentRemovals()
     private var addsInFlight = 0
+
+    func clearError() { engineError = nil }
+
+    func setSnapshotState(torrents: [TorrentItem],
+                          engineStarting: Bool = false,
+                          fetchingMetadata: Bool = false,
+                          engineError: String? = nil) {
+        self.torrents = torrents
+        self.engineStarting = engineStarting
+        self.fetchingMetadata = fetchingMetadata
+        self.engineError = engineError
+    }
 
     @Published var expandedIds: Set<String> = []
     func toggleExpanded(_ id: String) {
@@ -154,22 +169,34 @@ final class TorrentController: ObservableObject {
     }
 
     private func startEngine(binaryOverride: URL?) async throws {
+        engineStarting = true
+        engineError = nil
+        defer { engineStarting = false }
         let binary: URL
         if let binaryOverride { binary = binaryOverride }
         else if let bundled = TorrentEngineProcess.bundledBinaryURL() { binary = bundled }
-        else { throw EngineUnavailable() }
-        try FileManager.default.createDirectory(at: downloadFolder, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: persistenceDir, withIntermediateDirectories: true)
-        let (base, auth) = try await process.start(binary: binary, downloadFolder: downloadFolder,
-                                                   persistenceDir: persistenceDir,
-                                                   rateDownBps: rateDownBps, rateUpBps: rateUpBps)
-        client = TorrentEngineClient(baseURL: base, basicAuth: auth, transport: URLSessionTransport())
-        // SPEC: "A failed restart is retried" — any start after the first one hands out fresh ids.
-        if sessionStarted, !torrents.isEmpty { remapPending = true }
-        sessionStarted = true
-        recoveryPending = false
-        recoveryFailures = 0
-        await applyRemovals()
+        else {
+            engineError = L10n.t(.torrentEngineFailed, L10n.current)
+            throw EngineUnavailable()
+        }
+        do {
+            try FileManager.default.createDirectory(at: downloadFolder, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: persistenceDir, withIntermediateDirectories: true)
+            let (base, auth) = try await process.start(binary: binary, downloadFolder: downloadFolder,
+                                                       persistenceDir: persistenceDir,
+                                                       rateDownBps: rateDownBps, rateUpBps: rateUpBps)
+            client = TorrentEngineClient(baseURL: base, basicAuth: auth, transport: URLSessionTransport())
+            // SPEC: "A failed restart is retried" — any start after the first one hands out fresh ids.
+            if sessionStarted, !torrents.isEmpty { remapPending = true }
+            sessionStarted = true
+            recoveryPending = false
+            recoveryFailures = 0
+            engineError = nil
+            await applyRemovals()
+        } catch {
+            engineError = L10n.t(.torrentEngineFailed, L10n.current)
+            throw error
+        }
     }
 
     /// SPEC: docs/spec.md "A removal holds until the engine lets go".
@@ -275,7 +302,11 @@ final class TorrentController: ObservableObject {
     // MARK: - Add flow
     func fetchFiles(source: AddSource, binaryOverride: URL? = nil) async throws -> PendingAdd {
         addsInFlight += 1
-        defer { addsInFlight -= 1 }
+        fetchingMetadata = true
+        defer {
+            addsInFlight -= 1
+            fetchingMetadata = false
+        }
         try await ensureEngine(binaryOverride: binaryOverride)
         guard let client else { throw EngineUnavailable() }
         let r = try await client.addListOnly(body: source.body)

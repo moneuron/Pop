@@ -30,7 +30,7 @@ struct ClockField: NSViewRepresentable {
         field.usesSingleLineMode = true
         field.cell?.wraps = false
         field.cell?.isScrollable = true
-        field.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        field.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         field.delegate = context.coordinator
         return field
     }

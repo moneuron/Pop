@@ -1,9 +1,9 @@
+import AppKit
 import SwiftUI
 
 enum Theme {
     static let themeKey = "appTheme" // auto | dark | light
-    /// Transparent margin a floating card's window keeps around it, so its
-    /// shadow fades out inside the window instead of ending on a straight edge.
+    /// Transparent margin a floating card's window keeps around it.
     static let floatingShadowRoom: CGFloat = 28
     /// Kept up to date by the system theme change observer.
     static var systemDark = true
@@ -28,141 +28,211 @@ enum Theme {
         }
     }
 
-    static var background: Color { isDark ? Color(white: 0.045) : Color(red: 0.973, green: 0.968, blue: 0.955) } // light theme: warm, near-white
-    static var dotBright: Color { isDark ? .white : Color(white: 0.05) }
-    static var dotHalo: Color { isDark ? Color.white.opacity(0.16) : .clear } // halos look smeared on light backgrounds
-    static var dotDim: Color { isDark ? Color.white.opacity(0.30) : Color.black.opacity(0.27) }
-    static var dotOff: Color { isDark ? Color.white.opacity(0.02) : Color.black.opacity(0.022) }
-    static var textPrimary: Color { isDark ? Color.white.opacity(0.92) : Color.black.opacity(0.88) }
-    static var textSecondary: Color { isDark ? Color.white.opacity(0.66) : Color.black.opacity(0.68) }
-    /// Long help text: noticeably lighter than secondary — readable without glare.
-    static var docText: Color { isDark ? Color.white.opacity(0.70) : Color.black.opacity(0.75) }
-    /// List text (clipboard): gray rows are hard to read in the light theme.
-    static var listText: Color { isDark ? Color.white.opacity(0.62) : Color.black.opacity(0.78) }
-    static var textTertiary: Color { isDark ? Color.white.opacity(0.44) : Color.black.opacity(0.52) }
-    static var disabledForeground: Color { Color(white: isDark ? 0.28 : 0.66) }
-    static var disabledTrack: Color { Color(white: isDark ? 0.10 : 0.90) }
-    static var disabledFill: Color { Color(white: isDark ? 0.20 : 0.77) }
-    static var disabledSurface: Color { Color(white: isDark ? 0.07 : 0.94) }
-    static var disabledStroke: Color { Color(white: isDark ? 0.13 : 0.84) }
-    static func sliderThumb(dimmed: Bool) -> Color {
-        Color(white: isDark ? (dimmed ? 0.42 : 0.96) : (dimmed ? 0.58 : 0.20))
+    // MARK: - Single Brand Accent: Signal Coral
+
+    /// Pop's signature accent color — Signal Coral, matching the logo dot.
+    static var accent: Color {
+        isDark
+            ? Color(red: 1.0, green: 0x4E / 255.0, blue: 0x36 / 255.0)    // #FF4E36
+            : Color(red: 0xE8 / 255.0, green: 0x41 / 255.0, blue: 0x2A / 255.0) // #E8412A
     }
-    static var controlStroke: Color { isDark ? Color.white.opacity(0.2) : Color.black.opacity(0.28) }
-    static var divider: Color { isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.1) }
 
-    // fill backgrounds
-    static var chipBg: Color { isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.11) }
-    static var fieldBg: Color { isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.06) }
-    static var rowBg: Color { isDark ? Color.white.opacity(0.045) : Color.black.opacity(0.032) }
-    static var hoverBg: Color { isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.06) }
-    static var switchOffBg: Color { isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.15) }
-    static var playBg: Color { isDark ? .white : Color(white: 0.1) }
-    static var playFg: Color { isDark ? .black : .white }
-    /// Solid ink for a glyph drawn as fill AND stroke of one colour (the house
-    /// play triangle). A translucent colour doubles up where the two overlap
-    /// and the difference reads as an outline around the shape — so those
-    /// glyphs take solid ink and wear their transparency on the outside.
-    static var glyphInk: Color { isDark ? .white : .black }
-    /// The opacity that makes `glyphInk` match `textSecondary`.
-    static var glyphInkSecondary: Double { isDark ? 0.66 : 0.68 }
-    /// Accent for "currently editing / awake active" — yellow;
-    /// in the light theme it is dark gold (accentYellow adapts on its own).
-    static var editing: Color { accentYellow }
+    /// Subtle Signal Coral tint for active pills, badges, and selected states.
+    static var accentSoft: Color {
+        accent.opacity(isDark ? 0.16 : 0.11)
+    }
 
-    /// Panel background: base color + barely visible grain (film vibe).
+    /// Crisp border tint for Signal Coral surfaces.
+    static var accentBorder: Color {
+        accent.opacity(isDark ? 0.42 : 0.34)
+    }
+
+    /// Foreground ink on solid Signal Coral fills.
+    static let onAccent: Color = .white
+
+    // MARK: - Native macOS Surfaces (No grain, no decoration)
+
+    static var background: Color {
+        isDark
+            ? Color(red: 0x1C / 255.0, green: 0x1C / 255.0, blue: 0x1E / 255.0)
+            : Color(red: 0xF6 / 255.0, green: 0xF6 / 255.0, blue: 0xF8 / 255.0)
+    }
+
+    /// Elevated card surface (torrent rows, expanded task card, settings group).
+    static var cardBg: Color {
+        isDark
+            ? Color.white.opacity(0.055)
+            : Color.white
+    }
+
+    static var rowBg: Color {
+        isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.035)
+    }
+
+    static var fieldBg: Color {
+        isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.055)
+    }
+
+    static var chipBg: Color {
+        isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.065)
+    }
+
+    static var hoverBg: Color {
+        isDark ? Color.white.opacity(0.075) : Color.black.opacity(0.055)
+    }
+
+    static var switchOffBg: Color {
+        isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.16)
+    }
+
+    /// Crisp 1px native macOS hairline separator.
+    static var divider: Color {
+        Color(nsColor: .separatorColor)
+    }
+
+    /// Subtle control border.
+    static var controlStroke: Color {
+        isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.14)
+    }
+
+    /// Clean native panel surface — no grain texture or decorative overlay.
     static var panelBackground: some View {
-        ZStack {
-            background
-            NoiseOverlay()
-        }
+        background
     }
 
-    /// The panel is set in a monospaced face. That is right for Latin and
-    /// Cyrillic, but a fixed-width cell per glyph pulls a cursive script apart:
-    /// Arabic, Persian and Urdu letters must join, and Hebrew is drawn for
-    /// proportional metrics too. Those languages get the proportional system
-    /// face with monospaced digits, so figures still hold their column and the
-    /// timer does not jitter.
-    static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        return L10n.current.isRTL
-            ? .system(size: size, weight: weight).monospacedDigit()
-            : .system(size: size, weight: weight, design: .monospaced)
+    // MARK: - Typography Ink
+
+    static var textPrimary: Color {
+        isDark ? Color.white.opacity(0.92) : Color.black.opacity(0.88)
     }
 
-    /// Long-form reading face: proportional system font with monospaced
-    /// digits. Mono is for data — figures, paths, key caps — but prose set
-    /// in a fixed-width face reads measurably slower, so the handbook and
-    /// onboarding paragraphs take this instead.
-    static func prop(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        return .system(size: size, weight: weight).monospacedDigit()
+    static var textSecondary: Color {
+        isDark ? Color.white.opacity(0.62) : Color.black.opacity(0.58)
     }
 
-    /// The type scale: named size bands so a text size is a decision, not a
-    /// literal. `mono(_:)` stays for one-off display numerals (timers, big
-    /// readouts); anything that is text picks a role. A role names the band —
-    /// the weight still names the emphasis.
+    static var textTertiary: Color {
+        isDark ? Color.white.opacity(0.42) : Color.black.opacity(0.42)
+    }
+
+    static var docText: Color {
+        isDark ? Color.white.opacity(0.72) : Color.black.opacity(0.68)
+    }
+
+    static var listText: Color {
+        isDark ? Color.white.opacity(0.88) : Color.black.opacity(0.85)
+    }
+
+    static var disabledForeground: Color { Color(white: isDark ? 0.34 : 0.62) }
+    static var disabledTrack: Color { Color(white: isDark ? 0.14 : 0.88) }
+    static var disabledFill: Color { Color(white: isDark ? 0.24 : 0.74) }
+    static var disabledSurface: Color { Color(white: isDark ? 0.09 : 0.93) }
+    static var disabledStroke: Color { Color(white: isDark ? 0.16 : 0.84) }
+
+    static func sliderThumb(dimmed: Bool) -> Color {
+        Color(white: isDark ? (dimmed ? 0.46 : 0.96) : (dimmed ? 0.56 : 0.20))
+    }
+
+    // MARK: - Semantic Error & Warning Tones (Harmonious with Signal Coral)
+
+    static var error: Color {
+        isDark
+            ? Color(red: 1.0, green: 0x5B / 255.0, blue: 0x49 / 255.0)
+            : Color(red: 0xC9 / 255.0, green: 0x2A / 255.0, blue: 0x1D / 255.0)
+    }
+
+    static var errorBg: Color {
+        error.opacity(isDark ? 0.15 : 0.08)
+    }
+
+    static var warning: Color {
+        isDark
+            ? Color(red: 1.0, green: 0x7A / 255.0, blue: 0x45 / 255.0)
+            : Color(red: 0xBD / 255.0, green: 0x47 / 255.0, blue: 0x15 / 255.0)
+    }
+
+    static var warningBg: Color {
+        warning.opacity(isDark ? 0.15 : 0.09)
+    }
+
+    // Primary button fills (Signal Coral CTA)
+    static var playBg: Color { accent }
+    static var playFg: Color { onAccent }
+
+    // MARK: - Native System Typography (SF Pro + Monospaced Digits)
+
     enum TextRole {
-        case micro    // 9 — the floor: badges, fine print, dense metadata
-        case caption  // 10 — hints, secondary labels
-        case callout  // 11 — descriptions, list subtitles
-        case body     // 12 — default reading text
-        case title    // 13 — headers, emphasized rows
-        case display  // 15 — section titles, empty states
+        case micro    // 10 — dense metadata, badges, fine print
+        case caption  // 11 — hints, secondary status, section headers
+        case callout  // 12 — compact controls, pills, descriptions
+        case body     // 13 — default macOS reading & row text
+        case title    // 14 — sheet titles, emphasized headers
+        case display  // 16 — overlay / major headings
 
         var size: CGFloat {
             switch self {
-            case .micro: 9
-            case .caption: 10
-            case .callout: 11
-            case .body: 12
-            case .title: 13
-            case .display: 15
+            case .micro: 10
+            case .caption: 11
+            case .callout: 12
+            case .body: 13
+            case .title: 14
+            case .display: 16
             }
         }
     }
 
-    static func font(_ role: TextRole, weight: Font.Weight = .medium) -> Font {
-        mono(role.size, weight: weight)
+    /// Standard native system font (SF Pro).
+    static func font(_ role: TextRole, weight: Font.Weight = .regular) -> Font {
+        .system(size: role.size, weight: weight)
     }
 
-    // Mini toggle in the panel style (the system Toggle does not render in
-    // ImageRenderer and clashes with the dark style)
+    /// System font at an explicit point size.
+    static func system(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight)
+    }
+
+    /// System font with monospaced digits for timers, speeds, percentages, and clocks.
+    static func digits(_ role: TextRole, weight: Font.Weight = .medium) -> Font {
+        .system(size: role.size, weight: weight).monospacedDigit()
+    }
+
+    static func digits(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
+        .system(size: size, weight: weight).monospacedDigit()
+    }
+
+    // MARK: - Native-Styled Compact Toggle Switch
+
     struct MiniSwitch: ThemeScoped {
         @Binding var isOn: Bool
-        var tint: Color = Theme.accentGreen
+        var tint: Color? = nil
 
         var scopedBody: some View {
+            let activeTint = tint ?? Theme.accent
             Button {
                 isOn.toggle()
             } label: {
                 ZStack(alignment: isOn ? .trailing : .leading) {
-                    // both states are the same size (30×18); off = a plain
-                    // capsule with no stroke, like the native macOS switch
                     Capsule()
-                        .fill(isOn ? tint : Theme.switchOffBg)
-                        .frame(width: 30, height: 18)
+                        .fill(isOn ? activeTint : Theme.switchOffBg)
+                        .frame(width: 30, height: 17)
                     Circle()
                         .fill(.white)
-                        .frame(width: 14, height: 14)
+                        .frame(width: 13, height: 13)
                         .padding(2)
-                        .shadow(color: .black.opacity(0.3), radius: 1, y: 0.5)
+                        .shadow(color: .black.opacity(0.22), radius: 1, y: 0.5)
                 }
+                .animation(.easeOut(duration: 0.14), value: isOn)
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .handCursor()
         }
     }
 
-    // Hover highlight — applied to every clickable element
+    // MARK: - Hover Modifiers
+
     struct HoverHighlight: ViewModifier {
         @Environment(\.isEnabled) private var controlsEnabled
         var cornerRadius: CGFloat = 6
-        /// How far the highlight bleeds OUTWARD past the content, sideways
-        /// only. A full-width row starts on the panel's own inset, so without
-        /// this the highlight's edge lands exactly on the first glyph and on
-        /// the panel's border at once, which reads as a box someone forgot to
-        /// pad. Drawn in the background, so it never moves the layout.
         var bleed: CGFloat = 0
         @State private var hovering = false
 
@@ -181,45 +251,16 @@ enum Theme {
         }
     }
 
-    // Native Apple system colors
-    static let accentBlue = Color(nsColor: .systemBlue)
-    static let accentCyan = Color(nsColor: .systemCyan)
-    static let accentGreen = Color(nsColor: .systemGreen)
-    static var accentYellow: Color {
-        // light theme: dark yellow (goldenrod) — readable without turning orange
-        isDark ? Color(nsColor: .systemYellow) : Color(red: 0.85, green: 0.53, blue: 0.0) // light: amber, not brown
-    }
-    static var accentOrange: Color {
-        // light: a notch darker than system orange — reads better on the
-        // light panel and matches the converter progress row
-        isDark ? Color(nsColor: .systemOrange) : Color(red: 0.72, green: 0.38, blue: 0.02)
-    }
-    static var accentRed: Color {
-        // system red glares on a light background — darken it
-        isDark ? Color(nsColor: .systemRed) : Color(red: 0.85, green: 0.30, blue: 0.04)
-    }
-    static let accentPurple = Color(nsColor: .systemPurple)
+    struct HoverDim: ViewModifier {
+        @State private var hovering = false
 
-    // Monitor row-icon colors with their own light-theme tuning: the shared
-    // accent tokens are calibrated for VALUES (thresholds, converter
-    // progress), and on icons they read brown (power) or washed out (health).
-    /// The power bolt: a bright amber-orange, clearly apart from the
-    /// goldenrod disk icon (two "different oranges" read as a mistake).
-    static var iconPower: Color {
-        isDark ? Color(nsColor: .systemOrange) : Color(red: 0.93, green: 0.52, blue: 0.08)
-    }
-    /// The health heart: a saturated true red, not the muted value-red.
-    static var iconHealth: Color {
-        isDark ? Color(nsColor: .systemRed) : Color(red: 0.86, green: 0.17, blue: 0.12)
-    }
-
-    /// Second shade for graphs: the same color at a different lightness with
-    /// full opacity — both lines carry equal visual weight.
-    static func graphShade(_ base: Color) -> Color {
-        let ns = NSColor(base)
-        let blended = ns.blended(withFraction: isDark ? 0.5 : 0.42,
-                                 of: isDark ? .white : .black) ?? ns
-        return Color(nsColor: blended)
+        func body(content: Content) -> some View {
+            content
+                .opacity(hovering ? 0.7 : 1)
+                .animation(.easeOut(duration: 0.12), value: hovering)
+                .onHover { inside in hovering = inside }
+                .handCursor()
+        }
     }
 }
 
@@ -228,18 +269,23 @@ extension View {
         modifier(Theme.HoverHighlight(cornerRadius: cornerRadius, bleed: bleed))
     }
 
-    /// Hover without a background — brightness only: no layout shifts, no confused alignment.
     func hoverDim() -> some View {
         modifier(Theme.HoverDim())
     }
 }
 
+/// Crisp 1px native macOS horizontal hairline.
+struct NativeHairline: View {
+    var body: some View {
+        Rectangle()
+            .fill(Theme.divider)
+            .frame(height: 1)
+    }
+}
+
 /// WORKAROUND: a cursor rect counts only for the view the pointer hits, and this
 /// one is hit by nothing so the clicks reach the button — the rect never showed
-/// the hand and the hosting view kept the arrow (Anton, 2026-09-15). So the hand
-/// is set on every move, as `ToolCursor` does, and again whenever the view is
-/// rebuilt or moved under a pointer that has not moved, which gets no `onHover`
-/// (the onboarding lost the hand that way, 2026-09-09).
+/// the hand and the hosting view kept the arrow.
 struct HandCursorArea: NSViewRepresentable {
     @Environment(\.isEnabled) private var isEnabled
 
@@ -261,7 +307,6 @@ struct HandCursorArea: NSViewRepresentable {
         }
         var setCursor: (NSCursor) -> Void = { $0.set() }
 
-        /// The clicks belong to the SwiftUI button this sits behind.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func updateTrackingAreas() {
@@ -328,41 +373,20 @@ struct HandCursorArea: NSViewRepresentable {
 }
 
 extension View {
-    /// The pointer says the thing is clickable, and keeps saying it after a
-    /// rebuild. SPEC: docs/spec.md — "The pointer over a control".
-    /// Nothing hovers in a picture, and ImageRenderer paints a yellow 🚫 where
-    /// it cannot draw the cursor rect's NSView.
     @ViewBuilder func handCursor() -> some View {
         if Snapshot.active { self } else { background(HandCursorArea()) }
-    }
-}
-
-extension Theme {
-    struct HoverDim: ViewModifier {
-        @State private var hovering = false
-
-        func body(content: Content) -> some View {
-            content
-                .opacity(hovering ? 0.65 : 1)
-                .animation(.easeOut(duration: 0.12), value: hovering)
-                .onHover { inside in hovering = inside }
-                .handCursor()
-        }
     }
 }
 
 private struct ThemeDarkKey: EnvironmentKey { static let defaultValue: Bool? = nil }
 
 extension EnvironmentValues {
-    /// A subtree that is dark (or light) whatever the app theme says: the prompter's "Aa" menu.
     var themeDark: Bool? {
         get { self[ThemeDarkKey.self] }
         set { self[ThemeDarkKey.self] = newValue }
     }
 }
 
-/// Theme colours are read from statics while a body builds, so the override is applied around that build.
-/// A view whose body (or lazy row closure) reads `Theme` and may sit under `\.themeDark` goes through this.
 struct ThemeScope<Content: View>: View {
     @Environment(\.themeDark) private var dark
     let build: () -> Content

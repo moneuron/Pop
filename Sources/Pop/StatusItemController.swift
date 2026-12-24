@@ -701,7 +701,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
         menu.addItem(item(L10n.t(.menuOpen, lang).capitalizedFirst, #selector(menuOpenPanel)))
         menu.addItem(item(L10n.t(.settingsTitle, lang).capitalizedFirst, #selector(menuOpenSettings)))
-        menu.addItem(item(L10n.t(.aboutTitle, lang).capitalizedFirst, #selector(menuOpenAbout)))
         menu.addItem(.separator())
         menu.addItem(item(L10n.t(.menuQuit, lang).capitalizedFirst, #selector(menuQuit)))
 
@@ -718,12 +717,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     @objc private func menuOpenPanel() { togglePopover() }
     @objc private func menuOpenSettings() { model.openSettingsWindow?() }
-    @objc private func menuOpenAbout() { openSettings(at: .about) }
-
-    private func openSettings(at section: SettingsSelection) {
-        model.settingsSectionRequest = section.id
-        model.openSettingsWindow?()
-    }
     @objc private func menuQuit() { model.requestQuit?() }
     @objc private func menuDisableAwake() { model.keepAwake.deactivate() }
 

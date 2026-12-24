@@ -38,8 +38,26 @@ final class KeyboardLockController: ObservableObject {
     /// The cover's bar reads its progress off THIS, never off an implicit
     /// animation. SPEC: docs/spec.md — "Keyboard lock (cleaning mode)".
     @Published private(set) var chordSince: Date?
+    /// Snapshot-only override to display an exact Esc+Shift hold progress (0...1).
+    @Published private(set) var demoChordProgress: Double?
+    @Published private(set) var needsAccessibilityNotice = false
+    @Published private(set) var lastError: String?
 
-    var chordHeld: Bool { chordSince != nil }
+    var chordHeld: Bool { chordSince != nil || demoChordProgress != nil }
+
+    func clearError() { lastError = nil }
+
+    func setSnapshotState(locked: Bool, remaining: Int? = nil, locking: Int? = nil,
+                          needsAccessibility: Bool = false, error: String? = nil,
+                          chordProgress: Double? = nil) {
+        self.isLocked = locked
+        self.remaining = remaining
+        self.locking = locking
+        self.needsAccessibilityNotice = needsAccessibility
+        self.lastError = error
+        self.demoChordProgress = chordProgress
+        self.chordSince = nil
+    }
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -106,11 +124,14 @@ final class KeyboardLockController: ObservableObject {
         guard !isLocked, !verifying, !Snapshot.active else { then?(false); return }
         // Checked apart: the repair after a refusal drops Pop's TCC row, which
         // a working grant must not pay for.
+        lastError = nil
         locking = duration
         guard trusted() else {
+            needsAccessibilityNotice = true
             refuse(then, askSystem: true)
             return
         }
+        needsAccessibilityNotice = false
         guard installTapHook?() ?? installTap() else {
             refuse(then, askSystem: false)
             return
@@ -223,6 +244,7 @@ final class KeyboardLockController: ObservableObject {
     private func surrender() {
         unlock()
         let lang = L10n.current
+        lastError = L10n.t(.keylockBroken, lang)
         Alerts.notice(title: L10n.t(.keylockLabel, lang).capitalizedFirst,
                       body: L10n.t(.keylockBroken, lang).capitalizedFirst)
     }
@@ -526,69 +548,86 @@ private final class KeyboardLockWindow: NSWindow {
     override var canBecomeMain: Bool { true }
 }
 
-/// The cover itself: what is happening, how long it lasts, and the one way out.
-private struct KeyboardLockOverlay: View {
+/// Full-screen lock cover: clean native Pop aesthetic, Signal Coral accent,
+/// crystal-clear Esc+Shift 5-second hold indicator, and Done button.
+struct KeyboardLockOverlay: View {
     @ObservedObject var lock: KeyboardLockController
 
     private var lang: AppLanguage { L10n.current }
 
     var body: some View {
         ZStack {
-            Theme.background.opacity(0.94)
-            VStack(spacing: 18) {
-                Image(systemName: "keyboard")
-                    .font(.system(size: 44, weight: .light))
-                    .foregroundStyle(Theme.textSecondary)
-                Text(L10n.t(.keylockTitle, lang))
-                    .font(Theme.mono(20, weight: .semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                Text(L10n.t(.keylockBody, lang))
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textSecondary)
-                    .multilineTextAlignment(.center)
-                // the keyboard's own way out, set apart and heavier: it is the
-                // line that matters when the mouse is not within reach
-                Text(L10n.t(.keylockChord, lang))
-                    .font(Theme.font(.title, weight: .semibold))
-                    .foregroundStyle(lock.chordHeld ? Theme.editing : Theme.textPrimary)
-                    .multilineTextAlignment(.center)
-                // Fills over the five seconds while the pair is held, and snaps
-                // back the moment either key goes up: without it a hold is five
-                // seconds of wondering whether anything is happening.
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Theme.divider)
-                        .frame(width: 180, height: 4)
-                    if let since = lock.chordSince {
-                        TimelineView(.animation) { timeline in
-                            Capsule()
-                                .fill(Theme.editing)
-                                .frame(width: 180 * Self.progress(since, timeline.date), height: 4)
-                        }
-                    }
+            Theme.background.opacity(0.95)
+            VStack(spacing: 16) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Theme.accentSoft)
+                        .frame(width: 64, height: 64)
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 28, weight: .medium))
+                        .foregroundStyle(Theme.accent)
                 }
-                .opacity(lock.chordHeld ? 1 : 0.35)
+
+                VStack(spacing: 6) {
+                    Text(L10n.t(.keylockTitle, lang))
+                        .font(Theme.system(22, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(L10n.t(.keylockBody, lang))
+                        .font(Theme.font(.body))
+                        .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(2)
+                }
+
                 if let remaining = lock.remaining {
                     Text(timeText(remaining))
-                        .font(Theme.mono(30, weight: .semibold))
+                        .font(Theme.digits(36, weight: .semibold))
                         .foregroundStyle(Theme.textPrimary)
-                        .monospacedDigit()
+                        .padding(.top, 4)
                 }
+
+                VStack(spacing: 8) {
+                    Text(L10n.t(.keylockChord, lang))
+                        .font(Theme.font(.body, weight: .medium))
+                        .foregroundStyle(lock.chordHeld ? Theme.accent : Theme.textSecondary)
+                        .multilineTextAlignment(.center)
+
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Theme.fieldBg)
+                            .frame(width: 220, height: 6)
+                        if let demoProgress = lock.demoChordProgress {
+                            Capsule()
+                                .fill(Theme.accent)
+                                .frame(width: 220 * min(max(demoProgress, 0), 1), height: 6)
+                        } else if let since = lock.chordSince {
+                            TimelineView(.animation) { timeline in
+                                Capsule()
+                                    .fill(Theme.accent)
+                                    .frame(width: 220 * Self.progress(since, timeline.date), height: 6)
+                            }
+                        }
+                    }
+                    .opacity(lock.chordHeld ? 1 : 0.45)
+                }
+                .padding(.top, 4)
+
                 Button {
                     lock.unlock()
                 } label: {
                     Text(L10n.t(.keylockDone, lang))
-                        .font(Theme.font(.title, weight: .bold))
-                        .foregroundStyle(Theme.playFg)
-                        .padding(.horizontal, 26)
+                        .font(Theme.font(.title, weight: .semibold))
+                        .foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 32)
                         .padding(.vertical, 10)
-                        .background(Theme.playBg, in: RoundedRectangle(cornerRadius: 9))
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .hoverDim()
-                .padding(.top, 6)
+                .padding(.top, 8)
             }
+            .frame(maxWidth: 400)
             .padding(40)
         }
         .ignoresSafeArea()

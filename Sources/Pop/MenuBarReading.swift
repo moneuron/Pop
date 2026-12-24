@@ -47,7 +47,7 @@ struct MenuBarReading {
     static func title(_ metric: MenuBarMetric, lang: AppLanguage) -> String {
         func t(_ key: L10nKey) -> String { L10n.t(key, lang) }
         switch metric {
-        case .awake: return ModulePresentation.titleKey("awake").map(t) ?? "awake"
+        case .awake: return t(.awakeOff)
         case .vpn: return t(.vpnLabel)
         case .torrents: return t(.torrentLabel)
         }

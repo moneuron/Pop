@@ -3,28 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 import PopCore
 
-/// Dev mode: `--snapshot <out.png> [--theme light|dark] [--demo] [--window-settings] [--torrent-addsheet]`
-/// renders the panel or a window offscreen to a PNG and exits.
+/// Dev mode: `--snapshot <out.png> [--theme light|dark] [--panel-active|--panel-empty|--panel-states|--settings|--todocard|--torrent-addsheet|--keylock-overlay] [--revoke-row]`
+/// renders any Pop surface offscreen to a PNG and exits.
 @MainActor
 enum Snapshot {
-    /// true during an offscreen render: ImageRenderer can't handle ScrollView.
+    /// true during an offscreen render: ImageRenderer can't handle ScrollView or NSViewRepresentable.
     static var active = false
-
-    static var settingsSectionForRender: String {
-        guard active else { return "general" }
-        let args = CommandLine.arguments
-        if let i = args.firstIndex(of: "--settings-section"), args.count > i + 1 { return args[i + 1] }
-        if args.contains("--permissions") { return "permissions" }
-        if args.contains("--about") { return "about" }
-        return "general"
-    }
-
-    static var settingsQueryForRender: String {
-        guard active else { return "" }
-        let args = CommandLine.arguments
-        if let i = args.firstIndex(of: "--settings-query"), args.count > i + 1 { return args[i + 1] }
-        return ""
-    }
 
     static func runIfRequested() {
         let args = CommandLine.arguments
@@ -32,81 +16,67 @@ enum Snapshot {
         let url = URL(fileURLWithPath: args[i + 1])
         active = true
 
-        if let ti = args.firstIndex(of: "--theme"), args.count > ti + 1 {
-            UserDefaults.standard.set(args[ti + 1], forKey: Theme.themeKey)
-            Theme.systemDark = args[ti + 1] != "light"
-        }
+        let themeArg: String = {
+            if let ti = args.firstIndex(of: "--theme"), args.count > ti + 1 { return args[ti + 1] }
+            return "dark"
+        }()
+        let isDark = themeArg != "light"
+        UserDefaults.standard.set(isDark ? "dark" : "light", forKey: Theme.themeKey)
+        Theme.systemDark = isDark
 
         UserDefaults.standard.removeObject(forKey: ModuleActivation.inactiveKey)
+        UserDefaults.standard.set(true, forKey: TorrentController.showWhenEmptyKey)
+        UserDefaults.standard.set(false, forKey: "torrentCollapsed")
+        UserDefaults.standard.set(true, forKey: KeepAwakeController.keepDisplayKey)
 
-        let onlyModule: String? = args.firstIndex(of: "--only").flatMap {
-            args.count > $0 + 1 ? args[$0 + 1] : nil
-        }
-        if let onlyModule {
-            for id in ModuleCatalog.allIDs {
-                ModuleActivation.set(id, active: id == onlyModule)
-            }
-        }
-
-        let wantsDemo = args.contains("--demo")
-        let wantsTorrents = args.contains("--torrents")
-            || args.contains("--torrents-collapsed")
-            || args.contains("--torrents-empty")
-            || args.contains("--torrents-firstrun")
-            || args.contains("--torrents-states")
-            || args.contains("--torrents-remove")
-        if wantsTorrents {
-            for id in ModuleCatalog.allIDs {
-                ModuleActivation.set(id, active: id == "torrent")
-            }
-            UserDefaults.standard.set(args.contains("--torrents-collapsed"), forKey: "torrentCollapsed")
-            UserDefaults.standard.set(true, forKey: TorrentController.showWhenEmptyKey)
-            UserDefaults.standard.set(!args.contains("--torrents-firstrun"), forKey: "torrentDefaultHandlerPrompted")
-        }
-
-        let model = AppModel(preview: wantsDemo)
-        if wantsTorrents, !args.contains("--torrents-empty") {
-            model.torrent.loadDemo(demoTorrents(includeMissing: args.contains("--torrents-states")))
-            if args.contains("--torrents-remove") {
-                TorrentView.stagedRemove = ("1", "2#1")
-                model.torrent.toggleExpanded("2")
-            }
-        }
-        if args.contains("--tasks") {
-            for item in model.todos.list.items { model.todos.delete(item.id) }
-            for text in ["Review launch checklist", "Bundle rqbit helper", "Verify closed-lid sudoers"] {
-                model.todos.add(text: text)
-            }
-            let ids = model.todos.list.items.map(\.id)
-            if let first = ids.first { model.todos.toggle(first) }
-            if ids.count >= 3 {
-                model.todos.setNote(ids[1], to: "Confirm ad-hoc signing and loopback auth")
-                model.todos.setImportant(ids[2], true)
-                var when = DateComponents()
-                when.year = 2026; when.month = 7; when.day = 28; when.hour = 15; when.minute = 0
-                if let date = Calendar.current.date(from: when) {
-                    model.todos.setReminder(ids[2], at: date, repeatDays: [])
-                }
-            }
-        }
-        if args.contains("--awake") {
-            model.keepAwake.activate(KeepAwakeController.options[1])
-        }
+        let model = AppModel(preview: false)
+        // Clear any persisted todos from the cli sandbox before seeding
+        for item in model.todos.list.items { model.todos.delete(item.id) }
 
         let content: AnyView
-        if args.contains("--window-settings") || args.contains("--settings")
-            || args.contains("--about") || args.contains("--permissions") {
-            content = AnyView(PanelView(standaloneSettings: true).environmentObject(model))
+        if args.contains("--settings") || args.contains("--window-settings") {
+            content = AnyView(SettingsWindowView().environmentObject(model))
+        } else if args.contains("--todocard") {
+            content = AnyView(demoTaskCard())
         } else if args.contains("--torrent-addsheet") {
             content = AnyView(TorrentAddSheet(source: .link("magnet:?xt=urn:btih:demo"), torrent: model.torrent) {})
+        } else if args.contains("--keylock-overlay") {
+            model.keyboardLock.setSnapshotState(locked: true, remaining: 272, chordProgress: 0.62)
+            content = AnyView(
+                KeyboardLockOverlay(lock: model.keyboardLock)
+                    .frame(width: 720, height: 480)
+            )
+        } else if args.contains("--panel-empty") {
+            configureEmpty(model)
+            content = AnyView(PanelView().environmentObject(model))
+        } else if args.contains("--panel-states") {
+            configureStates(model)
+            content = AnyView(PanelView().environmentObject(model))
         } else {
+            // Default / --panel-active / --demo
+            configureActive(model)
             content = AnyView(PanelView().environmentObject(model))
         }
 
-        let renderer = ImageRenderer(content: content)
-        renderer.scale = 2
+        let themed = content
+            .environment(\.colorScheme, isDark ? .dark : .light)
+            .environment(\.themeDark, isDark)
 
-        guard let image = renderer.nsImage,
+        let appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        var renderedImage: NSImage?
+        if let appearance {
+            appearance.performAsCurrentDrawingAppearance {
+                let renderer = ImageRenderer(content: themed)
+                renderer.scale = 2
+                renderedImage = renderer.nsImage
+            }
+        } else {
+            let renderer = ImageRenderer(content: themed)
+            renderer.scale = 2
+            renderedImage = renderer.nsImage
+        }
+
+        guard let image = renderedImage,
               let tiff = image.tiffRepresentation,
               let rep = NSBitmapImageRep(data: tiff),
               let png = rep.representation(using: .png, properties: [:])
@@ -114,17 +84,145 @@ enum Snapshot {
             fputs("snapshot render failed\n", stderr)
             exit(1)
         }
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
         try? png.write(to: url)
         exit(0)
     }
 
-    private static func demoTorrents(includeMissing: Bool) -> [TorrentController.TorrentItem] {
+    // MARK: - Scenario Seeders
+
+    private static func configureActive(_ model: AppModel) {
+        // 1. Awake: 2h active, display stays on, closed-lid mode active
+        UserDefaults.standard.set(true, forKey: KeepAwakeController.keepDisplayKey)
+        model.keepAwake.setSnapshotState(
+            active: true,
+            selected: KeepAwakeController.options[3], // 2h
+            remaining: 1 * 3600 + 48 * 60,
+            lidApplied: true
+        )
+
+        // 2. VPN: 1 connected + 1 stalled + 1 disconnected
+        let vpns = [
+            VPNConfiguration(id: "vpn-1", name: "Mullvad (Netherlands)",
+                             bundleIdentifier: "net.mullvad.vpn", appName: "Mullvad", state: .connected),
+            VPNConfiguration(id: "vpn-2", name: "WireGuard (Office)",
+                             bundleIdentifier: nil, appName: nil, state: .connected),
+            VPNConfiguration(id: "vpn-3", name: "Work IKEv2",
+                             bundleIdentifier: nil, appName: nil, state: .disconnected),
+        ]
+        model.vpn.setSnapshotState(configurations: vpns, stalled: ["vpn-2"])
+
+        // 3. Keyboard lock: active countdown with Unlock button
+        model.keyboardLock.setSnapshotState(locked: true, remaining: 272)
+
+        // 4. To-dos: active with reminder + note + star, normal active, completed
+        model.todos.add(text: "Ship Pop 1.0 release notes")
+        model.todos.add(text: "Verify closed-lid sudoers rule")
+        model.todos.add(text: "Clean up legacy icons")
+        let ids = model.todos.list.items.map(\.id)
+        if ids.count >= 3 {
+            model.todos.setImportant(ids[0], true)
+            model.todos.setNote(ids[0], to: "Confirm notarization and README screenshots")
+            var when = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+            when.hour = 15; when.minute = 30
+            if let date = Calendar.current.date(from: when) {
+                let future = date > Date() ? date : Calendar.current.date(byAdding: .day, value: 1, to: date)!
+                model.todos.setReminder(ids[0], at: future, repeatDays: [2, 4, 6])
+            }
+            model.todos.toggle(ids[2])
+        }
+
+        // 5. Torrents: downloading + paused (multi-file)
+        model.torrent.setSnapshotState(torrents: demoActiveTorrents())
+    }
+
+    private static func configureEmpty(_ model: AppModel) {
+        UserDefaults.standard.set(true, forKey: KeepAwakeController.keepDisplayKey)
+        model.keepAwake.setSnapshotState(active: false, lidApplied: false)
+        model.vpn.setSnapshotState(configurations: [])
+        model.keyboardLock.setSnapshotState(locked: false)
+        model.torrent.setSnapshotState(torrents: [])
+    }
+
+    private static func configureStates(_ model: AppModel) {
+        // 1. Awake: lid changing + error
+        UserDefaults.standard.set(false, forKey: KeepAwakeController.keepDisplayKey)
+        model.keepAwake.setSnapshotState(
+            active: true,
+            selected: KeepAwakeController.options[6], // ∞
+            remaining: nil,
+            lidApplied: false,
+            lidChanging: true,
+            pendingLidTarget: true,
+            lidError: L10n.t(.awakeLidFailed, .en)
+        )
+
+        // 2. VPN: toggling/connecting + error
+        let vpns = [
+            VPNConfiguration(id: "vpn-1", name: "Mullvad (Stockholm)",
+                             bundleIdentifier: "net.mullvad.vpn", appName: "Mullvad", state: .connecting),
+            VPNConfiguration(id: "vpn-2", name: "Office IKEv2",
+                             bundleIdentifier: nil, appName: nil, state: .disconnected),
+        ]
+        model.vpn.setSnapshotState(
+            configurations: vpns,
+            targets: ["vpn-1": true],
+            lastError: L10n.t(.vpnToggleFailed, .en)
+        )
+
+        // 3. Keyboard lock: Accessibility required notice + loading pill
+        model.keyboardLock.setSnapshotState(
+            locked: false,
+            locking: 300,
+            needsAccessibility: true,
+            error: nil
+        )
+
+        // 4. To-dos: single task
+        model.todos.add(text: "Grant Accessibility for keyboard lock")
+
+        // 5. Torrents: starting engine + error + missing-files row
+        model.torrent.setSnapshotState(
+            torrents: demoErrorTorrents(),
+            engineStarting: true,
+            engineError: L10n.t(.torrentEngineFailed, .en)
+        )
+    }
+
+    private static func demoTaskCard() -> some View {
+        var components = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        components.hour = 15
+        components.minute = 30
+        let reminderDate = Calendar.current.date(from: components) ?? Date().addingTimeInterval(3600)
+        let draft = TaskCardDraft(
+            text: "Ship Pop 1.0 release notes",
+            note: "Confirm ad-hoc signing, bundled rqbit helper, and light/dark UI snapshots before tagging.",
+            important: true,
+            reminder: ReminderDraft(date: reminderDate, repeatDays: [2, 4, 6])
+        )
+        return VStack(spacing: 0) {
+            TaskCardView(
+                draft: .constant(draft),
+                lang: .en,
+                onCommit: {},
+                deletion: CardDeletion(needsConfirm: false, delete: {})
+            )
+        }
+        .padding(16)
+        .frame(width: 368)
+        .background(Theme.panelBackground)
+    }
+
+    private static func demoActiveTorrents() -> [TorrentController.TorrentItem] {
         let isoFile = TorrentFile(
-            index: 0, name: "ubuntu-24.04.1-desktop-amd64-verylongdescriptivereleasename.iso",
+            index: 0, name: "ubuntu-24.04.1-desktop-amd64.iso",
             lengthBytes: 4_825_000_000, selected: true)
         var downloading = TorrentController.TorrentItem(
             id: "1", infoHash: "aa11",
-            name: "Ubuntu 24.04.1 LTS Desktop amd64 (very long descriptive release name).iso",
+            name: "ubuntu-24.04.1-desktop-amd64.iso",
             files: [isoFile], outputFolder: "/tmp",
             stats: TorrentStats(
                 state: .live, progressBytes: 3_136_250_000, totalBytes: 4_825_000_000,
@@ -145,40 +243,22 @@ enum Snapshot {
                 peersLive: 0, peersSeen: 74, etaSeconds: nil, finished: false,
                 fileProgressBytes: [630_000_000, 144_000]))
 
-        let iso = TorrentFile(index: 0, name: "ubuntu-24.04.iso", lengthBytes: 5_100_000_000, selected: true)
-        let done = TorrentController.TorrentItem(
-            id: "3", infoHash: "cc33", name: "ubuntu-24.04-desktop-amd64",
-            files: [iso], outputFolder: "/tmp",
-            stats: TorrentStats(
-                state: .live, progressBytes: 5_100_000_000, totalBytes: 5_100_000_000,
-                uploadedBytes: 5_100_000_000, downloadBps: 0, uploadBps: 256_000,
-                peersLive: 5, peersSeen: 210, etaSeconds: nil, finished: true,
-                fileProgressBytes: [5_100_000_000]))
+        return [downloading, paused]
+    }
 
+    private static func demoErrorTorrents() -> [TorrentController.TorrentItem] {
         var missing = TorrentController.TorrentItem(
-            id: "4", infoHash: "dd44", name: "fedora-workstation-42-live",
-            files: [TorrentFile(index: 0, name: "Fedora-Workstation-Live-x86_64-42.iso", lengthBytes: 2_000_000_000, selected: true),
-                    TorrentFile(index: 1, name: "Fedora-Workstation-42-CHECKSUM", lengthBytes: 2_100, selected: true)],
+            id: "4", infoHash: "dd44", name: "fedora-workstation-42-live.iso",
+            files: [TorrentFile(index: 0, name: "Fedora-Workstation-Live-x86_64-42.iso", lengthBytes: 2_000_000_000, selected: true)],
             outputFolder: "/tmp",
             stats: TorrentStats(
-                state: .live, progressBytes: 1_500_000_000, totalBytes: 4_100_000_000,
+                state: .live, progressBytes: 1_500_000_000, totalBytes: 2_000_000_000,
                 uploadedBytes: 8_000_000, downloadBps: 0, uploadBps: 0,
                 peersLive: 0, peersSeen: 40, etaSeconds: nil, finished: false,
-                fileProgressBytes: [1_500_000_000, 0]))
+                fileProgressBytes: [1_500_000_000]))
         missing.filesMissing = true
         missing.optimisticPaused = true
-
-        let checking = TorrentController.TorrentItem(
-            id: "5", infoHash: "ee55", name: "archlinux-2026.09.01-x86_64.iso",
-            files: [TorrentFile(index: 0, name: "archlinux-2026.09.01-x86_64.iso", lengthBytes: 1_300_000_000, selected: true)],
-            outputFolder: "/tmp",
-            stats: TorrentStats(
-                state: .initializing, progressBytes: 0, totalBytes: 1_300_000_000,
-                uploadedBytes: 0, downloadBps: 0, uploadBps: 0,
-                peersLive: 0, peersSeen: 0, etaSeconds: nil, finished: false,
-                fileProgressBytes: [], checkedBytes: 585_000_000))
-
-        return includeMissing ? [downloading, paused, done, missing, checking] : [downloading, paused, done]
+        return [missing]
     }
 
     static func demoAddSheetPending() -> (pending: TorrentController.PendingAdd, selected: Set<Int>) {

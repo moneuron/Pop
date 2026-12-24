@@ -2,32 +2,17 @@ import AppKit
 import SwiftUI
 import PopCore
 
-/// File-selection sheet shown after a torrent's metadata is fetched: pick which
-/// files to download, where to put them, and confirm against free disk space.
-/// Presented as a standalone window (like the converter) — the status-bar
-/// popover collapses on any outside click and can't host a multi-step choice.
-/// Theme tokens only; SettingChip/MiniSwitch only; no repeatForever animation.
+/// Native macOS file-selection sheet shown when adding a .torrent or magnet link.
 struct TorrentAddSheet: View {
-    /// The source to add. The sheet opens instantly and fetches its file list in
-    /// `.task`, so a magnet paste isn't silent while metadata resolves.
     let source: TorrentController.AddSource
-    /// Plain `let`, not `@ObservedObject`: the sheet only calls methods and never
-    /// reads a published property, so observing would just re-render (and re-stat
-    /// the disk) every poll tick while other torrents update.
     let torrent: TorrentController
-    /// Close the window. Cancel and Download both call it; nothing is added
-    /// unless Download ran confirmAdd first.
     let onClose: () -> Void
 
     @AppStorage(SettingsKey.appLanguage) private var languageRaw = "auto"
-    /// nil while the file list is still being fetched; set once it resolves.
     @State private var pending: TorrentController.PendingAdd?
-    /// Set when the fetch throws (no engine, unreadable torrent): shows a short
-    /// error line with Cancel instead of an endless "fetching…".
     @State private var failed = false
     @State private var selected: Set<Int> = []
     @State private var destPath: String
-    /// The configured torrent folder (or ~/Downloads) — the "Downloads" chip target.
     private let defaultDirPath: String
 
     init(source: TorrentController.AddSource, torrent: TorrentController, onClose: @escaping () -> Void) {
@@ -40,10 +25,6 @@ struct TorrentAddSheet: View {
             : configured
         self.defaultDirPath = def
         _destPath = State(initialValue: def)
-        // Snapshot dev render (--torrent-addsheet): seed `pending`/`selected` at
-        // init instead of through `.task`, so the sheet is already fully populated
-        // on its very first layout pass — ImageRenderer captures a single
-        // synchronous render and can't wait out an async task's state update.
         if Snapshot.active {
             let demo = Snapshot.demoAddSheetPending()
             _pending = State(initialValue: demo.pending)
@@ -56,8 +37,6 @@ struct TorrentAddSheet: View {
 
     // MARK: - Derived numbers
 
-    /// The fetched files with `selected` reflecting the live checklist, so
-    /// DiskSpace.required only counts the checked files.
     private var selectedFiles: [TorrentFile] {
         (pending?.files ?? []).map {
             TorrentFile(index: $0.index, name: $0.name, lengthBytes: $0.lengthBytes,
@@ -66,6 +45,7 @@ struct TorrentAddSheet: View {
     }
     private var requiredBytes: Int64 { DiskSpace.required(for: selectedFiles) }
     private var availableBytes: Int64 {
+        if Snapshot.active { return 128_000_000_000 }
         let values = try? URL(fileURLWithPath: destPath)
             .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return Int64(values?.volumeAvailableCapacityForImportantUsage ?? 0)
@@ -79,14 +59,18 @@ struct TorrentAddSheet: View {
     // MARK: - Body
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             header
             if let pending {
-                summaryRow(pending)
-                fileList(pending)
-                Rectangle().fill(Theme.divider).frame(height: 1)
-                destinationRow
-                freeSpaceLine
+                VStack(alignment: .leading, spacing: 8) {
+                    summaryRow(pending)
+                    fileList(pending)
+                }
+                NativeHairline()
+                VStack(alignment: .leading, spacing: 6) {
+                    destinationRow
+                    freeSpaceLine
+                }
             } else if failed {
                 errorState
             } else {
@@ -94,21 +78,11 @@ struct TorrentAddSheet: View {
             }
             buttons
         }
-        .padding(20)
+        .padding(16)
         .frame(width: 440)
-        // No maxHeight:.infinity — the window sizes to this view's own fitting
-        // height (see App.swift), so it fits the fetching/error state snugly and
-        // grows as the file list appears instead of leaving a hole below. The
-        // list is capped + scrolls internally, so the height stays bounded.
         .background(Theme.panelBackground)
         .task(id: source) {
-            // Snapshot dev render (--torrent-addsheet): `pending`/`selected` are
-            // already seeded in init — skip the network fetch entirely.
             if Snapshot.active { return }
-            // Fetch the file list inside the sheet so the window appears instantly
-            // and the "fetching…" state shows while a magnet's metadata resolves.
-            // A do/catch, not try?: on a throw (no engine, unreadable torrent) we
-            // flip to an error line instead of hanging on "fetching…" forever.
             do {
                 let resolved = try await torrent.fetchFiles(source: source)
                 pending = resolved
@@ -119,41 +93,53 @@ struct TorrentAddSheet: View {
         }
     }
 
-    private var errorState: some View {
-        Text(t(.torrentReadFailed))
-            .font(Theme.font(.callout))
-            .foregroundStyle(Theme.accentRed)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
-    }
-
     private var header: some View {
-        Text(headerTitle)
-            .font(Theme.font(.title, weight: .bold))
-            .foregroundStyle(Theme.textPrimary)
-            .lineLimit(2)
-            .truncationMode(.middle)
-            .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Theme.accentSoft)
+                    .frame(width: 32, height: 32)
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(headerTitle)
+                    .font(Theme.font(.title, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
     }
 
     private var headerTitle: String {
         Substitutions.isolate(pending?.name ?? "", or: t(.torrentLabel))
     }
 
+    private var errorState: some View {
+        PopInlineBanner(tone: .error, message: t(.torrentReadFailed))
+            .padding(.vertical, 16)
+    }
+
     private var fetchingState: some View {
-        // Pre-metadata (magnet): a plain centered label — no spinner, so no
-        // repeatForever. Populates once fetchFiles resolves with the file list.
-        Text(t(.torrentFetching))
-            .font(Theme.font(.callout))
-            .foregroundStyle(Theme.textTertiary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
+        HStack(spacing: 10) {
+            Spacer()
+            PopSpinner(size: 13, color: Theme.accent)
+            Text(t(.torrentFetching))
+                .font(Theme.font(.body))
+                .foregroundStyle(Theme.textSecondary)
+            Spacer()
+        }
+        .padding(.vertical, 32)
     }
 
     private func summaryRow(_ pending: TorrentController.PendingAdd) -> some View {
         HStack(spacing: 8) {
             Text(filesSummary(pending))
-                .font(Theme.font(.caption, weight: .semibold))
+                .font(Theme.digits(.caption, weight: .semibold))
                 .foregroundStyle(Theme.textSecondary)
                 .lineLimit(1)
             Spacer(minLength: 8)
@@ -172,9 +158,6 @@ struct TorrentAddSheet: View {
     }
 
     private func fileList(_ pending: TorrentController.PendingAdd) -> some View {
-        // Capped inner scroll: a long payload scrolls instead of stretching the
-        // window past the screen; the destination/buttons below stay pinned.
-        // ImageRenderer can't draw ScrollView — snapshots render a flat stack.
         Group {
             if Snapshot.active {
                 fileRows(pending)
@@ -182,50 +165,52 @@ struct TorrentAddSheet: View {
                 ScrollView(showsIndicators: false) {
                     fileRows(pending)
                 }
-                .frame(maxHeight: 300)
+                .frame(maxHeight: 280)
             }
         }
     }
 
     private func fileRows(_ pending: TorrentController.PendingAdd) -> some View {
-        VStack(spacing: 4) {
-            ForEach(pending.files, id: \.index) { file in
-                HStack(spacing: 8) {
+        VStack(spacing: 0) {
+            ForEach(Array(pending.files.enumerated()), id: \.element.index) { idx, file in
+                if idx > 0 {
+                    NativeHairline()
+                        .padding(.horizontal, 10)
+                }
+                HStack(spacing: 10) {
                     Theme.MiniSwitch(isOn: binding(file.index))
                     Text(shortName(file.name))
                         .font(Theme.font(.callout))
-                        .foregroundStyle(Theme.listText)
+                        .foregroundStyle(selected.contains(file.index) ? Theme.textPrimary : Theme.textTertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 8)
                     Text(SizeFormatting.sizeText(file.lengthBytes))
-                        .font(Theme.font(.caption))
+                        .font(Theme.digits(.caption))
                         .foregroundStyle(Theme.textTertiary)
-                        .monospacedDigit()
                         .fixedSize()
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Theme.rowBg, in: RoundedRectangle(cornerRadius: 6))
+                .padding(.vertical, 8)
             }
         }
+        .background(Theme.cardBg, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.divider, lineWidth: 1))
     }
 
     private var destinationRow: some View {
         HStack(spacing: 8) {
             Text(t(.convDestLabel))
-                .font(Theme.font(.callout))
-                .foregroundStyle(Theme.textSecondary)
-            Spacer()
+                .font(Theme.font(.body))
+                .foregroundStyle(Theme.textPrimary)
+            Spacer(minLength: 8)
             SettingChip(t(.convDestDownloads), active: destPath == defaultDirPath) {
                 destPath = defaultDirPath
             }
-            // A SettingChip too, so the custom-folder control matches the
-            // "Downloads" chip's height instead of sitting a few points shorter.
             SettingChip(destPath == defaultDirPath
-                ? "…"
+                ? "Choose…"
                 : Substitutions.isolate(
-                    URL(fileURLWithPath: destPath).lastPathComponent, or: "…"),
+                    URL(fileURLWithPath: destPath).lastPathComponent, or: "Choose…"),
                 active: destPath != defaultDirPath) {
                 chooseFolder()
             }
@@ -233,13 +218,10 @@ struct TorrentAddSheet: View {
     }
 
     private var freeSpaceLine: some View {
-        // Red + Download disabled when the selection won't fit — the check is
-        // PopCore's DiskSpace, unit-tested, so the math is shared with the model.
         HStack {
             Text(freeSpaceText)
-                .font(Theme.font(.caption))
-                .foregroundStyle(fits ? Theme.textTertiary : Theme.accentRed)
-                .monospacedDigit()
+                .font(Theme.digits(.caption))
+                .foregroundStyle(fits ? Theme.textTertiary : Theme.error)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
@@ -251,35 +233,29 @@ struct TorrentAddSheet: View {
     }
 
     private var buttons: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button(action: onClose) {
                 Text(t(.quitCancel))
-                    .font(Theme.font(.callout, weight: .semibold))
+                    .font(Theme.font(.body, weight: .medium))
                     .foregroundStyle(Theme.textPrimary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-                    .background(Theme.chipBg, in: RoundedRectangle(cornerRadius: 7))
+                    .background(Theme.chipBg, in: RoundedRectangle(cornerRadius: 8))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(t(.quitCancel))
             .hoverDim()
-            // Offer Download only once there is a file list to act on. While
-            // fetching or after a read failure there is nothing to download, so
-            // Cancel goes full-width instead of pairing with a ghosted button
-            // whose dark text vanished against the dark window.
+
             if pending != nil {
                 Button(action: download) {
                     Text(t(.torrentDownload))
-                        .font(Theme.font(.callout, weight: .bold))
-                        // Disabled (nothing selected / won't fit): a readable muted
-                        // chip, not 0.4-opacity of the green CTA — that faded the
-                        // dark label into the background. Stays legibly inactive.
-                        .foregroundStyle(canDownload ? Theme.playFg : Theme.textSecondary)
+                        .font(Theme.font(.body, weight: .semibold))
+                        .foregroundStyle(canDownload ? Theme.onAccent : Theme.disabledForeground)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(canDownload ? Theme.playBg : Theme.chipBg,
-                                    in: RoundedRectangle(cornerRadius: 7))
+                        .background(canDownload ? Theme.accent : Theme.disabledSurface,
+                                    in: RoundedRectangle(cornerRadius: 8))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -288,7 +264,6 @@ struct TorrentAddSheet: View {
                 .disabled(!canDownload)
             }
         }
-        .padding(.top, 2)
     }
 
     // MARK: - Actions
@@ -297,9 +272,6 @@ struct TorrentAddSheet: View {
         guard canDownload, let pending else { return }
         let indices = selected
         let folder = URL(fileURLWithPath: destPath)
-        // Await the add and close ONLY on success: the old fire-and-forget + immediate
-        // onClose() meant a failed confirmAdd silently dropped the torrent (nothing
-        // appeared, no error). On failure keep the sheet open and show the error line.
         Task {
             do {
                 try await torrent.confirmAdd(pending, selectedIndices: indices, outputFolder: folder)
@@ -323,7 +295,6 @@ struct TorrentAddSheet: View {
         )
     }
 
-    /// Last path component, so a nested file shows its name, not the full path.
     private func shortName(_ name: String) -> String {
         let last = name.split(whereSeparator: { $0 == "/" }).last.map(String.init) ?? name
         return Substitutions.isolate(last, or: Substitutions.isolate(name))

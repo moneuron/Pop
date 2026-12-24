@@ -143,10 +143,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.openSettingsWindow = { [weak self] in
             self?.showSettingsWindow()
         }
-        PermissionRepair.openPermissionsPage = { [weak self] in
-            guard let self else { return }
-            self.model.settingsSectionRequest = SettingsSelection.permissions.id
-            self.showSettingsWindow()
+        PermissionRepair.openPermissionsPage = {
+            if let url = URL(string: KeyboardLockController.privacySettingsURL) {
+                NSWorkspace.shared.open(url)
+            }
         }
         model.openTorrentAddSheet = { [weak self] source in
             self?.showTorrentAddWindow(source)
@@ -167,13 +167,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.applyAppTheme()
         }
 
-        if let section = AppRelaunch.pendingSettingsSection() {
-            model.settingsSectionRequest = section
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-                self?.showSettingsWindow()
-            }
-        }
-
         flushPendingOpens()
 
         Task {
@@ -187,22 +180,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showSettingsWindow() {
         if settingsWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 940, height: 640),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 220),
+                styleMask: [.titled, .closable],
                 backing: .buffered, defer: false
             )
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-            window.isMovableByWindowBackground = false
+            window.title = L10n.t(.settingsTitle, L10n.current).capitalizedFirst
+            window.isMovableByWindowBackground = true
             window.isReleasedWhenClosed = false
             let host = NSHostingController(
-                rootView: PanelView(standaloneSettings: true)
+                rootView: SettingsWindowView()
                     .environmentObject(model)
             )
-            host.sizingOptions = []
+            host.sizingOptions = [.preferredContentSize]
             window.contentViewController = host
-            window.contentMinSize = NSSize(width: 820, height: 480)
-            window.contentMaxSize = NSSize(width: 1100, height: 100_000)
             NotificationCenter.default.addObserver(
                 forName: NSWindow.willCloseNotification, object: window, queue: .main
             ) { [weak self] _ in
@@ -216,8 +206,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.setPanelVisible(true, surface: "settings")
         window.appearance = NSAppearance(named: Theme.isDark ? .darkAqua : .aqua)
         if !window.isVisible {
-            let screenH = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
-            window.setContentSize(NSSize(width: 940, height: min(640, screenH * 0.85)))
+            window.contentViewController?.view.layoutSubtreeIfNeeded()
+            if let size = window.contentViewController?.view.fittingSize, size.width > 0, size.height > 0 {
+                window.setContentSize(size)
+            }
             window.center()
         }
         enterDockMode()
@@ -225,8 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    func appMenuOpenSettings(at section: SettingsSelection? = nil) {
-        if let section { model.settingsSectionRequest = section.id }
+    func appMenuOpenSettings() {
         showSettingsWindow()
     }
 
@@ -500,11 +491,6 @@ struct PopApp: App {
             EmptyView()
         }
         .commands {
-            CommandGroup(replacing: .appInfo) {
-                Button(L10n.t(.aboutTitle, L10n.current).capitalizedFirst) {
-                    appDelegate.appMenuOpenSettings(at: .about)
-                }
-            }
             CommandGroup(replacing: .appSettings) {
                 Button(L10n.t(.settingsTitle, L10n.current).capitalizedFirst) {
                     appDelegate.appMenuOpenSettings()

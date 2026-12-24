@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Quit confirmation while a timer is running or keep-awake is active:
-/// a branded centered window instead of silently killing the work.
+/// Quit confirmation while keep-awake or closed-lid mode is active.
 struct QuitConfirmView: View {
     let onQuit: () -> Void
     let onCancel: () -> Void
@@ -13,22 +12,22 @@ struct QuitConfirmView: View {
     var body: some View {
         VStack(spacing: 12) {
             Text(t(.quitConfirmTitle))
-                .font(Theme.mono(14, weight: .bold))
+                .font(Theme.font(.title, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary)
             Text(t(.quitConfirmBody))
-                .font(Theme.font(.caption))
-                .foregroundStyle(Theme.docText)
+                .font(Theme.font(.callout))
+                .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
-                .lineSpacing(3)
+                .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button(action: onCancel) {
                     Text(t(.quitCancel))
-                        .font(Theme.font(.callout, weight: .semibold))
+                        .font(Theme.font(.callout, weight: .medium))
                         .foregroundStyle(Theme.textPrimary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(Theme.chipBg, in: RoundedRectangle(cornerRadius: 7))
+                        .background(Theme.chipBg, in: RoundedRectangle(cornerRadius: 8))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -36,20 +35,20 @@ struct QuitConfirmView: View {
                 .hoverDim()
                 Button(action: onQuit) {
                     Text(t(.quitConfirm))
-                        .font(Theme.font(.callout, weight: .bold))
-                        .foregroundStyle(Theme.playFg)
+                        .font(Theme.font(.callout, weight: .semibold))
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(Theme.playBg, in: RoundedRectangle(cornerRadius: 7))
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(t(.quitConfirm))
                 .hoverDim()
             }
-            .padding(.top, 2)
+            .padding(.top, 4)
         }
-        .padding(20)
+        .padding(16)
         .frame(width: 300)
         .background(Theme.panelBackground)
     }

@@ -1,44 +1,66 @@
 import PopCore
 import SwiftUI
 
-/// The VPN module: one row per configuration macOS knows about — a light, the
-/// name, and a switch. Nothing to add by hand; anything that registers itself in
-/// network settings appears here on its own.
-///
-/// The name is a button: it brings up the vendor's own window for the times you
-/// need it (pick a country, change a setting), and Pop quits that app again once
-/// the window is closed, so it never sits in the Dock for a switch you touch
-/// twice a week.
+/// Section 2: VPN switches for macOS-known configurations.
+/// Clear active/connected, stalled warning, toggling/loading, empty, and error states.
 struct VPNView: View {
     @ObservedObject var vpn: VPNController
     let lang: AppLanguage
 
-    /// Same cap-and-scroll as the clipboard and the task lists: past the cap the
-    /// rows scroll inside a fixed height, so a long list cannot push the modules
-    /// below it off the panel.
     @AppStorage(VPNController.visibleRowsKey) private var visibleRows = VPNController.defaultVisibleRows
 
     private func t(_ key: L10nKey) -> String { L10n.t(key, lang) }
 
+    private var connectedCount: Int {
+        vpn.configurations.filter { $0.state.isOn }.count
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            subheader
+        VStack(alignment: .leading, spacing: 8) {
+            PopSectionHeader(t(.vpnLabel)) {
+                if !vpn.stalled.isEmpty {
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 9))
+                        Text(t(.vpnStalled))
+                            .font(Theme.font(.micro, weight: .semibold))
+                    }
+                    .foregroundStyle(Theme.warning)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Theme.warningBg, in: Capsule())
+                } else if connectedCount > 0 {
+                    Text(t(.vpnConnected))
+                        .font(Theme.font(.caption, weight: .medium))
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+
             if vpn.configurations.isEmpty {
                 Text(t(.vpnEmpty))
                     .font(Theme.font(.callout))
                     .foregroundStyle(Theme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 2)
             } else if !Snapshot.active,
                       let height = RowCap.listHeight(stored: visibleRows,
                                                      count: vpn.configurations.count) {
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         ForEach(vpn.configurations) { row($0) }
                     }
                 }
                 .frame(height: height)
             } else {
-                ForEach(vpn.configurations) { row($0) }
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(vpn.configurations) { row($0) }
+                }
+            }
+
+            if let error = vpn.lastError {
+                PopInlineBanner(tone: .error, message: error, onDismiss: {
+                    vpn.clearError()
+                })
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -46,64 +68,75 @@ struct VPNView: View {
         .onDisappear { vpn.panelDisappeared() }
     }
 
-    /// Same treatment as the tracker and to-do sublabels, so a stack of modules
-    /// on one space reads as a list of sections.
-    private var subheader: some View {
-        Text(t(.vpnLabel))
-            .font(Theme.font(.caption, weight: .semibold))
-            .foregroundStyle(Theme.textTertiary)
-    }
-
     private func row(_ configuration: VPNConfiguration) -> some View {
-        let busy = configuration.state.isBusy
-        // The switch carries the same orange as the menu-bar dot when this
-        // tunnel is the one carrying nothing. Seeing orange in the bar is what
-        // brings you here, and with more than one row the panel has to say
-        // which.
+        let isPending = vpn.pending.contains(configuration.id)
+        let busy = configuration.state.isBusy || isPending
         let stalled = vpn.stalled.contains(configuration.id)
-        return HStack(spacing: 6) {
-            // No indicator light and no gutter where one used to be: the switch
-            // on the right already says on or off, and the row starts on the
-            // same left line as every other module's text. The menu-bar icon
-            // carries the light, for when the panel is closed.
-            Button { vpn.openApp(for: configuration) } label: {
-                // Baseline alignment, not top: the smaller text sat high and
-                // read as a superscript.
+        let shownOn = vpn.shownOn(configuration)
+        let dotColor: Color = stalled
+            ? Theme.warning
+            : (configuration.state.isOn ? Theme.accent : Theme.textTertiary.opacity(0.35))
+
+        return HStack(spacing: 8) {
+            Circle()
+                .fill(dotColor)
+                .frame(width: 6, height: 6)
+
+            let labelView = VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(Substitutions.isolate(configuration.title))
                         .font(Theme.font(.body))
-                        .foregroundStyle(Theme.listText)
+                        .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .layoutPriority(1)
-                    // what the configuration adds to the app's name — the country
-                    // it was set to, or the protocol — in brackets and quieter
                     if let subtitle = configuration.subtitle {
-                        Text("(\(Substitutions.isolate(subtitle)))")
+                        Text(Substitutions.isolate(subtitle))
                             .font(Theme.font(.caption))
-                            .foregroundStyle(Theme.textTertiary)
+                            .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
                 }
-                .contentShape(Rectangle())
+                if stalled {
+                    Text(t(.vpnStalledHint))
+                        .font(Theme.font(.micro, weight: .medium))
+                        .foregroundStyle(Theme.warning)
+                        .lineLimit(1)
+                } else if busy {
+                    HStack(spacing: 4) {
+                        PopSpinner(size: 9, color: Theme.accent)
+                        Text(t(shownOn ? .vpnConnecting : .vpnDisconnecting))
+                            .font(Theme.font(.micro, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
             }
-            .buttonStyle(.plain)
-            .hoverDim()
-            .disabled(configuration.bundleIdentifier == nil)
-            .help(t(.vpnOpenApp))
-            Spacer(minLength: 6)
+            .contentShape(Rectangle())
+
+            if configuration.bundleIdentifier != nil {
+                Button { vpn.openApp(for: configuration) } label: {
+                    labelView
+                }
+                .buttonStyle(.plain)
+                .hoverDim()
+                .help(t(.vpnOpenApp))
+            } else {
+                labelView
+            }
+
+            Spacer(minLength: 8)
+
             Theme.MiniSwitch(isOn: Binding(
-                get: { vpn.shownOn(configuration) },
+                get: { shownOn },
                 set: { _ in vpn.toggle(configuration) }
-            ), tint: stalled ? Theme.accentOrange : Theme.accentGreen)
+            ), tint: stalled ? Theme.warning : Theme.accent)
             .opacity(busy ? 0.5 : 1)
-            // Names the tunnel it flips: a row of identical switches says which
-            // is which only on hover.
-            .help("\(t(vpn.shownOn(configuration) ? .vpnSwitchOff : .vpnSwitchOn)) — "
+            .help("\(t(shownOn ? .vpnSwitchOff : .vpnSwitchOn)) — "
                   + Substitutions.isolate(configuration.title))
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
+        .hoverHighlight(6, bleed: 6)
     }
-
 }

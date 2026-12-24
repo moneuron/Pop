@@ -49,6 +49,21 @@ final class VPNController: ObservableObject {
     /// Configurations the system calls connected while nothing comes back through
     /// them.
     @Published private(set) var stalled: Set<String> = []
+    /// Last toggle or system error, shown inline until dismissed or retried.
+    @Published private(set) var lastError: String?
+
+    func clearError() { lastError = nil }
+
+    /// Snapshot seam for rendering exact VPN states (empty, active, stalled, loading, error).
+    func setSnapshotState(configurations: [VPNConfiguration],
+                          stalled: Set<String> = [],
+                          targets: [String: Bool] = [:],
+                          lastError: String? = nil) {
+        self.configurations = configurations
+        self.stalled = stalled
+        self.targets = targets
+        self.lastError = lastError
+    }
 
     private var tick: Timer?
     private var tickInterval: TimeInterval = 0
@@ -353,6 +368,7 @@ final class VPNController: ObservableObject {
         let token = (tokens[id] ?? 0) + 1
         tokens[id] = token
         targets[id] = !turningOffNow
+        lastError = nil
         commandDoneAt[id] = nil
         lastChange = Date()
         let name = configuration.name
@@ -378,7 +394,13 @@ final class VPNController: ObservableObject {
             }.value
             guard let self else { return }
             if self.tokens[id] == token {
-                if ok { self.commandDoneAt[id] = Date() } else { self.clearTarget(id) }
+                if ok {
+                    self.commandDoneAt[id] = Date()
+                    self.lastError = nil
+                } else {
+                    self.clearTarget(id)
+                    self.lastError = L10n.t(.vpnToggleFailed, L10n.current)
+                }
             }
             self.refresh()
         }

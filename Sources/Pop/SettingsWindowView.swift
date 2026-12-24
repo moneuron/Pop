@@ -1,364 +1,211 @@
+import AppKit
 import SwiftUI
-import PopCore
 
-/// Which page the settings window shows. The raw id is what `--settings-section`
-/// takes and what the window is left on.
-/// SPEC: docs/spec.md — "Settings window".
-enum SettingsSelection: Hashable {
-    case general, menuBar, permissions, about
-    case module(String)
+/// Minimal native macOS Settings window for Pop:
+/// - Launch at login (toggle)
+/// - Appearance (System / Light / Dark segmented control)
+/// - Download folder (path display + Choose…)
+/// - Conditional "Closed-lid rule installed — Revoke" row (only when /etc/sudoers.d/pop-pmset exists)
+/// - Quiet one-line footer ("Pop 1.0.0")
+struct SettingsWindowView: View {
+    @EnvironmentObject private var model: AppModel
+    @AppStorage(Theme.themeKey) private var themeRaw = "auto"
+    @AppStorage(TorrentController.downloadDirKey) private var torrentDownloadDir = ""
+    @State private var launchAtLogin = false
+    @State private var lidRuleInstalled = KeepAwakeController.lidRuleInstalled
 
-    var id: String {
-        switch self {
-        case .general: return "general"
-        case .menuBar: return "menu-bar"
-        case .permissions: return "permissions"
-        case .about: return "about"
-        case .module(let key): return "\(Self.modulePrefix)\(key)"
-        }
+    private let lang: AppLanguage = .en
+    private func t(_ key: L10nKey) -> String { L10n.t(key, lang) }
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
     }
 
-    static let modulePrefix = "module:"
-
-    init(id: String) {
-        switch id {
-        case "menu-bar": self = .menuBar
-        case "permissions": self = .permissions
-        case "about": self = .about
-        default:
-            if id.hasPrefix(Self.modulePrefix) {
-                self = .module(String(id.dropFirst(Self.modulePrefix.count)))
-            } else {
-                self = .general
-            }
+    private var displayDownloadPath: String {
+        let raw: String
+        if torrentDownloadDir.isEmpty {
+            raw = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path
+                ?? "~/Downloads"
+        } else {
+            raw = torrentDownloadDir
         }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if raw == home { return "~" }
+        if raw.hasPrefix(home + "/") {
+            return "~" + raw.dropFirst(home.count)
+        }
+        return raw
     }
-}
-
-/// A group of settings drawn as one block: a filled, outlined card with its
-/// rows inside. Groups are what a page is read by — a wall of rows on a flat
-/// window has nothing to hold on to.
-struct SettingsCard<Content: View>: View {
-    var spacing: CGFloat = 14
-    @ViewBuilder var content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: spacing) { content() }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.rowBg))
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(spacing: 0) {
+                // 1. Launch at login
+                HStack(spacing: 12) {
+                    Text(t(.launchAtLogin))
+                        .font(Theme.font(.body))
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer(minLength: 12)
+                    Theme.MiniSwitch(isOn: $launchAtLogin)
+                        .onChange(of: launchAtLogin) { _, on in
+                            setLaunchAtLogin(on)
+                        }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+
+                NativeHairline()
+                    .padding(.horizontal, 14)
+
+                // 2. Appearance (System / Light / Dark segmented control)
+                HStack(spacing: 12) {
+                    Text(t(.appearanceLabel))
+                        .font(Theme.font(.body))
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer(minLength: 12)
+                    appearanceSegmentedControl
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+
+                NativeHairline()
+                    .padding(.horizontal, 14)
+
+                // 3. Download folder (path display + Choose… button)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t(.torrentFolderLabel))
+                            .font(Theme.font(.body))
+                            .foregroundStyle(Theme.textPrimary)
+                        Text(displayDownloadPath)
+                            .font(Theme.font(.caption))
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 8)
+                    Button {
+                        chooseDownloadFolder()
+                    } label: {
+                        Text(t(.chooseFolderButton))
+                            .font(Theme.font(.callout, weight: .medium))
+                            .foregroundStyle(Theme.textPrimary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Theme.fieldBg, in: RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.divider, lineWidth: 1))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .hoverDim()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+
+                // Conditional closed-lid sudoers rule revocation (ONLY when installed on disk)
+                if lidRuleInstalled {
+                    NativeHairline()
+                        .padding(.horizontal, 14)
+
+                    HStack(spacing: 8) {
+                        Text(t(.lidRuleInstalled))
+                            .font(Theme.font(.caption))
+                            .foregroundStyle(Theme.textSecondary)
+                        Spacer(minLength: 8)
+                        Button {
+                            model.keepAwake.removeLidRule()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                lidRuleInstalled = KeepAwakeController.lidRuleInstalled
+                            }
+                        } label: {
+                            Text(t(.permRevoke))
+                                .font(Theme.font(.caption, weight: .semibold))
+                                .foregroundStyle(Theme.error)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Theme.errorBg, in: RoundedRectangle(cornerRadius: 5))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .hoverDim()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                }
+            }
+            .background(Theme.cardBg, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.divider, lineWidth: 1))
-    }
-}
 
-/// The hairline between two rows of a card: a page of switches is read line by
-/// line, and a line needs an edge to be read along.
-struct SettingsRule: View {
-    var body: some View {
-        Rectangle()
-            .fill(Theme.divider)
-            .frame(height: 1)
-            .padding(.vertical, -2)
-    }
-}
-
-/// The caption above a card: what the group of settings is.
-struct SettingsGroupLabel: View {
-    let title: String
-
-    var body: some View {
-        Text(title)
-            .font(Theme.font(.micro, weight: .semibold))
-            .foregroundStyle(Theme.textTertiary)
-            .textCase(.uppercase)
-            .tracking(0.6)
-            .padding(.leading, 2)
-    }
-}
-
-/// The explanatory line under a setting's title: one step under the title in
-/// size, in the tertiary ink, and never wider than the title's own column —
-/// the control on the trailing edge is not part of the sentence, so the text
-/// stops short of it instead of running underneath it.
-struct SettingsNote: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(Theme.font(.caption))
-            .foregroundStyle(Theme.textTertiary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// A labelled switch with its explanation, the house shape for a setting that
-/// needs a sentence: the title and the switch share the first line, the note
-/// sits under the title with air around it, and the note's column ends before
-/// the switch begins so the two never touch.
-struct SettingsSwitchRow: View {
-    let title: String
-    let note: String?
-    @Binding var isOn: Bool
-
-    init(_ title: String, note: String? = nil, isOn: Binding<Bool>) {
-        self.title = title
-        self.note = note
-        self._isOn = isOn
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: SettingsNoteLayout.noteGap) {
-            HStack(spacing: 12) {
-                Text(title)
-                    .font(Theme.font(.body))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer(minLength: 12)
-                Theme.MiniSwitch(isOn: $isOn)
-            }
-            if let note {
-                SettingsNote(text: note)
-                    .padding(.trailing, SettingsNoteLayout.controlReserve)
+            // Quiet one-line footer
+            HStack {
+                Spacer()
+                Text("Pop \(appVersion)")
+                    .font(Theme.digits(.caption))
+                    .foregroundStyle(Theme.textTertiary)
+                Spacer()
             }
         }
-        .help(title)
-    }
-}
-
-/// The settings window's left column: the sections, then every module of the
-/// registry in panel order.
-struct SettingsSidebar: View {
-    let lang: AppLanguage
-    @Binding var selection: String
-    /// The window's own search. nil when the window has no search field — the
-    /// sidebar is also drawn on its own in a snapshot.
-    var query: Binding<String>? = nil
-
-    static let width: CGFloat = 220
-
-    private struct Item: Identifiable {
-        let id: String
-        let icon: String
-        let title: String
+        .padding(16)
+        .frame(width: 400)
+        .background(Theme.panelBackground)
+        .id(model.themeVersion)
+        .onAppear {
+            lidRuleInstalled = KeepAwakeController.lidRuleInstalled
+            guard !Snapshot.active else { return }
+            if let known = LaunchAtLogin.shared.known { launchAtLogin = known }
+            Task {
+                if let actual = await LaunchAtLogin.shared.read(), actual != launchAtLogin {
+                    launchAtLogin = actual
+                }
+            }
+        }
     }
 
-    private var sections: [Item] {
-        [
-            Item(id: SettingsSelection.general.id, icon: "gearshape", title: t(.aboutTabGeneral)),
-            Item(id: SettingsSelection.menuBar.id, icon: "menubar.rectangle", title: t(.barTitle)),
-            Item(id: SettingsSelection.permissions.id, icon: "lock.shield", title: t(.permTab)),
-            Item(id: SettingsSelection.about.id, icon: "info.circle", title: t(.aboutTitle)),
+    private var appearanceSegmentedControl: some View {
+        let options: [(raw: String, label: String)] = [
+            ("auto", t(.themeAuto)),
+            ("light", t(.themeLight)),
+            ("dark", t(.themeDark)),
         ]
-    }
-
-    /// In the panel's own order, space by space: a module added to the middle
-    /// of space one gets its page in the middle of this list too, not at the
-    /// end. SPEC: docs/spec.md — "Settings window".
-    private func modules(in group: SettingsModuleGroup) -> [Item] {
-        group.modules.compactMap { id in
-            guard let key = ModulePresentation.titleKey(id) else { return nil }
-            return Item(id: SettingsSelection.module(id).id,
-                        icon: ModulePresentation.icon(id), title: L10n.t(key, lang))
-        }
-    }
-
-    /// The words a page answers to: its own title, what it says about itself
-    /// and what it holds. A query is matched against this whole string, so
-    /// "shortcut" finds the hotkeys page and "clipboard" finds the clipboard
-    /// module's page, whichever language the window is in.
-    private func keywords(for item: Item) -> String {
-        var parts = [item.title]
-        if item.id.hasPrefix(SettingsSelection.modulePrefix) {
-            let key = String(item.id.dropFirst(SettingsSelection.modulePrefix.count))
-            if let purpose = ModulePresentation.purposeKey(key) {
-                parts.append(L10n.t(purpose, lang))
-            }
-        }
-        return parts.joined(separator: " ")
-    }
-
-    /// Whether a page survives the query. An empty query keeps everything.
-    private func shows(_ item: Item) -> Bool {
-        guard let query else { return true }
-        let entry = SettingsSearchEntry(section: item.id, title: item.title,
-                                        keywords: keywords(for: item))
-        return SettingsSearchIndex.matches(entry, query: query.wrappedValue)
-    }
-
-    /// One page of the settings window, as the command palette sees it: the
-    /// id the window selects by, the glyph the sidebar draws, and the words
-    /// the page answers to.
-    struct Page: Equatable {
-        let id: String
-        let icon: String
-        let title: String
-        let keywords: String
-    }
-
-    /// Every page the window can show, in the sidebar's own order — the
-    /// command palette searches the same pages the window's own search field
-    /// does, so a query means the same thing in both places.
-    static func pages(lang: AppLanguage) -> [Page] {
-        func keywords(_ id: String, _ title: String) -> String {
-            var parts = [title]
-            if id.hasPrefix(SettingsSelection.modulePrefix) {
-                let key = String(id.dropFirst(SettingsSelection.modulePrefix.count))
-                if let purpose = ModulePresentation.purposeKey(key) {
-                    parts.append(L10n.t(purpose, lang))
-                }
-            }
-            return parts.joined(separator: " ")
-        }
-
-        var pages: [Page] = [
-            ("general", "gearshape", L10n.t(.aboutTabGeneral, lang)),
-            ("menu-bar", "menubar.rectangle", L10n.t(.barTitle, lang)),
-            ("permissions", "lock.shield", L10n.t(.permTab, lang)),
-            ("about", "info.circle", L10n.t(.aboutTitle, lang)),
-        ].map { Page(id: $0.0, icon: $0.1, title: $0.2,
-                     keywords: keywords($0.0, $0.2)) }
-
-        for group in ModuleCatalog.settingsGroups(in: PanelView.storedModuleOrder()) {
-            for id in group.modules {
-                guard let key = ModulePresentation.titleKey(id) else { continue }
-                let title = L10n.t(key, lang)
-                let section = "\(SettingsSelection.modulePrefix)\(id)"
-                pages.append(Page(id: section, icon: ModulePresentation.icon(id),
-                                  title: title, keywords: keywords(section, title)))
-            }
-        }
-        return pages
-    }
-
-    /// The pages the sidebar shows, grouped as it shows them. A group with no
-    /// page left in it does not appear: its caption would label nothing.
-    private var visibleGroups: [(title: String, items: [Item])] {
-        ModuleCatalog.settingsGroups(in: PanelView.storedModuleOrder()).compactMap { group in
-            let items = modules(in: group).filter { shows($0) }
-            guard !items.isEmpty else { return nil }
-            return (Self.groupTitle(group.id, lang: lang), items)
-        }
-    }
-
-    /// Whether the query leaves the sidebar with nothing at all.
-    private var showsNothing: Bool {
-        guard query != nil else { return false }
-        return sections.allSatisfy { !shows($0) } && visibleGroups.isEmpty
-    }
-
-    static func groupTitle(_ id: String, lang: AppLanguage) -> String {
-        let key: L10nKey
-        switch id {
-        case "time": key = .settingsGroupTime
-        case "files": key = .settingsGroupFiles
-        case "screen": key = .settingsGroupScreen
-        case "system": key = .settingsGroupSystem
-        case "network": key = .onbGroupNetwork
-        default: key = .modulesLabel
-        }
-        return L10n.t(key, lang)
-    }
-
-    var body: some View {
-        SnapshotAwareScroll {
-            VStack(alignment: .leading, spacing: 1) {
-                if let query {
-                    searchField(query)
-                        .padding(.bottom, 8)
-                }
-                SettingsGroupLabel(title: t(.settingsTitle))
-                    .padding(.leading, 10)
-                    .padding(.bottom, 6)
-                ForEach(sections.filter { shows($0) }) { row($0) }
-
-                ForEach(visibleGroups, id: \.title) { group in
-                    SettingsGroupLabel(title: group.title)
-                        .padding(.leading, 10)
-                        .padding(.top, 18)
-                        .padding(.bottom, 6)
-                    ForEach(group.items) { row($0) }
-                }
-                if showsNothing {
-                    Text(t(.settingsSearchEmpty))
-                        .font(Theme.font(.caption))
-                        .foregroundStyle(Theme.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, 10)
-                        .padding(.top, 10)
-                }
-            }
-            .padding(10)
-            .padding(.top, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(width: Self.width)
-        .background(Theme.rowBg)
-    }
-
-    /// The search field: the same shape as the handbook's, so the two windows
-    /// answer a query the same way.
-    private func searchField(_ query: Binding<String>) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.textTertiary)
-            TextField(t(.settingsSearchPlaceholder), text: query)
-                .textFieldStyle(.plain)
-                .font(Theme.font(.callout))
-                .foregroundStyle(Theme.textPrimary)
-                .accessibilityIdentifier("settings.search")
-            if !query.wrappedValue.isEmpty {
+        return HStack(spacing: 2) {
+            ForEach(options, id: \.raw) { option in
+                let selected = themeRaw == option.raw
                 Button {
-                    query.wrappedValue = ""
+                    themeRaw = option.raw
+                    model.refreshTheme?()
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.textTertiary)
+                    Text(option.label)
+                        .font(Theme.font(.callout, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(
+                            selected ? Theme.accent : .clear,
+                            in: RoundedRectangle(cornerRadius: 5)
+                        )
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .handCursor()
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(2)
         .background(Theme.fieldBg, in: RoundedRectangle(cornerRadius: 7))
     }
 
-    private func row(_ item: Item) -> some View {
-        let selected = selection == item.id
-        return Button {
-            selection = item.id
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 11))
-                    .frame(width: 16)
-                Text(item.title)
-                    .font(Theme.font(.callout))
-                    // two lines rather than an ellipsis: the longest module
-                    // names in de/fr do not fit 220pt on one
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(selected ? Theme.chipBg : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7)
-                    .stroke(selected ? Theme.controlStroke : Color.clear, lineWidth: 1)
-            )
-            .contentShape(Rectangle())
+    private func chooseDownloadFolder() {
+        if let url = FilePicker.open(.folders).first {
+            torrentDownloadDir = url.path
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("settings." + item.id)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .help(item.title)
-        .hoverHighlight(6)
     }
 
-    private func t(_ key: L10nKey) -> String { L10n.t(key, lang) }
+    private func setLaunchAtLogin(_ on: Bool) {
+        guard !Snapshot.active else { return }
+        Task {
+            if let actual = await LaunchAtLogin.shared.set(on), actual != on {
+                launchAtLogin = actual
+            }
+        }
+    }
 }

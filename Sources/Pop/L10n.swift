@@ -13,52 +13,38 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 }
 
 enum L10nKey: String, CaseIterable {
-    case aboutHowBody, aboutTabGeneral, aboutTabTimer, aboutTitle, annotateLabel, appIconLabel
-    case archiveLabel, awakeKeepDisplay, awakeKeepDisplayNote, awakeLid, awakeLidDisabling, awakeLidEnabling
-    case awakeOff, back, barDetailed, barHint, barRotating, barTitle
-    case barTogether, catalogAgentNote, clipVisibleRows, colorLabel, coloredIndicators, coloredIndicatorsNote
-    case convDestDownloads, convDestLabel, convertLabel, defaultHandlerDone, docAnnotateFull, docAppsFull
-    case docArchiveFull, docAwakeFull, docClipboardFull, docColorFull, docConverterDocs, docConverterFull
-    case docKeylockFull, docMonitorColors, docMonitorRows, docMonitorRows2, docNetworkFull, docOcrFull
-    case docPrompterFull, docShotFull, docSoundFull, docSpeedFull, docTimerFull, docTodosFull
-    case docTorrentFull, docTrackerFull, docUninstallFull, docVpnFull, docWindowsFull, fieldCommit
-    case groupAppearance, keylockBody, keylockBroken, keylockChord, keylockDone, keylockLabel
-    case keylockStop, keylockTitle, language, launchAtLogin, menuBarIconOnly, menuCloseWindows
-    case menuDisableAwake, menuOpen, menuQuit, minUnit, moduleDisable, moduleEnable
-    case moduleHowTitle, moduleOffAwake, moduleOffCountdown, moduleOffJob, moduleOffReminders, moduleOffTorrent
-    case moduleOffTracker, moduleTurnOff, modulesLabel, muteAllLabel, muteAllNote, networkLabel
-    case notifBody, notifTitle, notifTorrentDownloaded, notifTorrentDownloadedSeeding, notifTorrentSeedingFinished, ocrLabel
-    case onbGroupMac, onbGroupNetwork, onbGroupTime, onbSampleTaskA, onbSampleTaskB, permAccessibilityBody
-    case permAccessibilityTitle, permAdminBody, permAdminTitle, permGrant, permGranted, permLoginBody
-    case permLoginTitle, permNetworkBody, permNetworkTitle, permNeverBody, permNeverTitle, permNoAccess
-    case permNotGranted, permNotifyBody, permNotifyTitle, permPledgeBody, permPledgeLink, permPledgeTitle
-    case permRestart, permRestartBody, permRestartTitle, permRevoke, permTab, permWhenUsed
-    case prompterLabel, purposeAnnotate, purposeArchive, purposeAwake, purposeClipboard, purposeColor
-    case purposeConvert, purposeKeyboard, purposeNetwork, purposeOcr, purposePrompter, purposeShot
-    case purposeSound, purposeSpeedtest, purposeSystem, purposeTimer, purposeTodos, purposeTorrent
-    case purposeTracker, purposeUninstall, purposeVpn, purposeWindows, quitCancel, quitConfirm
-    case quitConfirmBody, quitConfirmTitle, remindDone, remindSnooze, settingsArchiveCompleted, settingsAuto
-    case settingsFirstWeekday, settingsGroupFiles, settingsGroupScreen, settingsGroupSystem, settingsGroupTime, settingsImportantOnTop
-    case settingsRemindBanner, settingsRemindMark, settingsRemindSound, settingsSearchEmpty, settingsSearchPlaceholder, settingsTitle
-    case settingsVpnHoldOff, settingsVpnHoldOffNote, settingsVpnMark, shotLabel, silent, soundDisabled
-    case soundEnabled, soundLabel, soundMenuBarMark, soundOnly, speedtestLabel, tabClipboard
-    case tabEmptyHint, tabSystem, themeAuto, themeDark, themeLabel, themeLight
+    case appIconLabel, appearanceLabel
+    case awakeKeepDisplay, awakeLid, awakeLidDisabling, awakeLidEnabling, awakeLidFailed, awakeOff
+    case chooseFolderButton, convDestDownloads, convDestLabel, fieldCommit
+    case keylockActiveTitle, keylockBody, keylockBroken, keylockChord, keylockDone
+    case keylockEscapeHint, keylockLabel, keylockStop, keylockTitle
+    case launchAtLogin, lidRuleInstalled
+    case menuCloseWindows, menuDisableAwake, menuOpen, menuQuit
+    case notifBody, notifTitle, notifTorrentDownloaded, notifTorrentDownloadedSeeding, notifTorrentSeedingFinished
+    case onbSampleTaskA, onbSampleTaskB
+    case permAccessibilityTitle, permGrant, permNoAccess, permRevoke
+    case quitCancel, quitConfirm, quitConfirmBody, quitConfirmTitle
+    case remindDone, remindSnooze
+    case settingsTitle, statusActive, statusOff
+    case themeAuto, themeDark, themeLight
     case tipAwakeFor, tipAwakeForever, tipCollapse, tipCollapseList, tipExpand, tipExpandList
-    case tipHasNote, tipLockFor, tipLockForever, tipOpenFolder, tipPlayPause, todoDeleteHint
-    case todoDoneLabel, todoImportantLabel, todoNotePlaceholder, todoRemindClear, todoRemindLabel, todoRemindPickDate
-    case todoRemindToday, todoRemindTomorrow, todoRepeatLabel, todosLabel, todosNew, torrentAdd
-    case torrentAddHint, torrentAdvancedInfo, torrentAll, torrentDefaultAsk, torrentDefaultDo, torrentDefaultLater
-    case torrentDownload, torrentFetching, torrentFileDeleteHelp, torrentFileKeepHelp, torrentFileRemoveHelp, torrentFilesRemoved
-    case torrentFilesSummary, torrentFolderLabel, torrentLabel, torrentMakeDefault, torrentNeedsFree, torrentNone
-    case torrentPause, torrentRateHint, torrentRateLabel, torrentReadFailed, torrentRemoveDelete, torrentRemoveDeleteHelp
-    case torrentRemoveHelp, torrentRemoveKeepHelp, torrentRemoveSource, torrentRemoveTorrent, torrentResume, torrentShortAll
-    case torrentShortList, torrentShortSource, torrentShowWhenEmpty, torrentSourceDeleteFailed, torrentSourceUnavailable, torrentStopRatio
-    case torrentVerifying, trackerDelete, trackerLabel, uninstallLabel, unitBs, unitHour
-    case unitKBs, unitMBs, unitMin, unitSec, versionLabel, visibleRowsLabel
-    case vpnEmpty, vpnLabel, vpnOpenApp, vpnSwitchOff, vpnSwitchOn, windowsInDock
-    case windowsInDockNote, windowsLabel
+    case tipHasNote, tipLockFor, tipLockForever, tipOpenFolder
+    case todoDeleteHint, todoDoneLabel, todoImportantLabel, todoNotePlaceholder
+    case todoRemindClear, todoRemindLabel, todoRemindPickDate, todoRemindToday, todoRemindTomorrow
+    case todoRepeatLabel, todosEmpty, todosLabel, todosNew
+    case torrentAdd, torrentAddHint, torrentAll, torrentComplete, torrentDownload, torrentDownloadError
+    case torrentEmptySubtitle, torrentEmptyTitle, torrentEngineFailed, torrentFetching
+    case torrentFileDeleteHelp, torrentFileKeepHelp, torrentFileRemoveHelp, torrentFilesRemoved
+    case torrentFilesSummary, torrentFolderLabel, torrentLabel, torrentNeedsFree, torrentNone
+    case torrentPause, torrentPausedLabel, torrentReadFailed, torrentRemoveDelete, torrentRemoveDeleteHelp
+    case torrentRemoveHelp, torrentRemoveKeepHelp, torrentRemoveSource, torrentRemoveTorrent
+    case torrentResume, torrentShortAll, torrentShortList, torrentShortSource
+    case torrentSourceDeleteFailed, torrentSourceUnavailable, torrentStartingEngine, torrentVerifying
+    case trackerDelete
+    case unitBs, unitHour, unitKBs, unitMBs, unitMin, unitSec
+    case vpnConnected, vpnConnecting, vpnDisconnecting, vpnEmpty, vpnLabel
+    case vpnOpenApp, vpnStalled, vpnStalledHint, vpnSwitchOff, vpnSwitchOn, vpnToggleFailed
 }
-
 
 enum L10n {
     static var current: AppLanguage { .en }
@@ -117,10 +103,6 @@ enum L10n {
         #else
         return nil
         #endif
-    }
-
-    static func awakeHelp(_ lang: AppLanguage = .en) -> String {
-        "keeps the Mac awake from 15 minutes to ∞. “display stays on” also keeps the screen lit.\n\n{sym:lid} the lid button toggles closed-lid mode independently of Awake. amber means active. uses pmset with a one-time admin rule in /etc/sudoers.d/pop-pmset that can be revoked in Settings → Permissions."
     }
 }
 

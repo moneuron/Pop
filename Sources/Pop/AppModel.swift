@@ -28,7 +28,6 @@ final class AppModel: ObservableObject {
     var panelScreenVisibleHeight: CGFloat?
     var panelContentSizeWillChange: ((CGSize) -> Void)?
     var openSettingsWindow: (() -> Void)?
-    @Published var settingsSectionRequest: String?
     var openTorrentAddSheet: ((TorrentController.AddSource) -> Void)?
     var requestQuit: (() -> Void)?
     var raiseOpenWindows: (() -> Void)?

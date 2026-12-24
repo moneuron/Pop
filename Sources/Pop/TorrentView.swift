@@ -1,27 +1,18 @@
 import AppKit
-import CoreServices
 import SwiftUI
 import UniformTypeIdentifiers
 import PopCore
 
-/// Torrent module: engine-install call-to-action, an empty add-card (pick a
-/// .torrent or paste a magnet), and the active list of torrents as compact
-/// two-line rows. Matches the panel patterns of ClipboardView (height-capped
-/// inner scroll) and convertZone (drop target). Theme tokens only; no
-/// repeatForever animations.
+/// Section 5: Torrents — drag-and-drop or Add button for magnet / .torrent,
+/// TorrentAddSheet file selection, pause/resume/remove (keep files vs Trash),
+/// clear empty, loading, active (progress bar, speed, ETA, file picker toggle),
+/// and error states. No unsolicited default-app nag banner.
 struct TorrentView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var torrent: TorrentController
     let lang: AppLanguage
 
-    /// Module-level fold (the whole list collapses to just the header). Distinct
-    /// from the retired per-row expand; persisted so it survives panel reopens.
     @AppStorage("torrentCollapsed") private var torrentCollapsed = false
-
-    /// One-time first-run offer to become the default `.torrent` handler.
-    /// Flips true either way (accept or dismiss) — "later" only hides the
-    /// banner, the same offer stays reachable from settings (torrentMakeDefault).
-    @AppStorage("torrentDefaultHandlerPrompted") private var defaultHandlerPrompted = false
 
     static var stagedRemove: (torrent: String?, file: String?) = (nil, nil)
     @State private var confirmingRemove: String? = TorrentView.stagedRemove.torrent
@@ -29,241 +20,181 @@ struct TorrentView: View {
     @State private var dropTargeted = false
 
     private func t(_ key: L10nKey) -> String { L10n.t(key, lang) }
+    private var doneCount: Int { torrent.torrents.filter { $0.stats?.finished ?? false }.count }
 
     var body: some View {
-        VStack(spacing: 8) {
-            if !defaultHandlerPrompted {
-                defaultHandlerBanner
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader
+
+            if torrent.engineStarting || torrent.fetchingMetadata {
+                loadingBanner
             }
+
+            if let error = torrent.engineError {
+                PopInlineBanner(tone: .error, message: error, onDismiss: {
+                    torrent.clearError()
+                })
+            }
+
             if !torrent.torrents.isEmpty {
-                activeList
+                if !torrentCollapsed {
+                    VStack(spacing: 8) {
+                        ForEach(torrent.torrents) { row($0) }
+                    }
+                }
             } else {
                 emptyZone
             }
         }
+        .snapshotAwareDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            handleDrop(providers)
+        }
     }
 
-    // MARK: - First-run: offer to become the default .torrent handler
+    // MARK: - Section Header
 
-    /// Inline banner (Pop style, never a system alert), shown once right after
-    /// the engine installs. A top row above the list/empty card. The question
-    /// gets its own line (wraps rather than truncates — the 368pt panel is too
-    /// narrow for some languages to fit next to two buttons on one line).
-    private var defaultHandlerBanner: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(t(.torrentDefaultAsk))
-                .font(Theme.font(.callout))
-                .foregroundStyle(Theme.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 14) {
-                Spacer()
-                Button {
-                    makePopDefaultForTorrent()
-                    defaultHandlerPrompted = true
-                } label: {
-                    HoverLabel(text: t(.torrentDefaultDo), size: 10, weight: .semibold, color: Theme.textPrimary)
+    private var sectionHeader: some View {
+        PopSectionHeader(t(.torrentLabel)) {
+            if !torrent.torrents.isEmpty {
+                HStack(spacing: 8) {
+                    Text(doneCount > 0 ? "\(doneCount)/\(torrent.torrents.count)" : "\(torrent.torrents.count)")
+                        .font(Theme.digits(.caption, weight: .medium))
+                        .foregroundStyle(Theme.textTertiary)
+
+                    Button {
+                        torrentCollapsed.toggle()
+                    } label: {
+                        Image(systemName: torrentCollapsed ? "chevron.forward" : "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Theme.textTertiary)
+                            .frame(width: 20, height: 20)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .hoverHighlight(5)
+                    .help(t(torrentCollapsed ? .tipExpandList : .tipCollapseList))
+
+                    Button(action: addTapped) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                            Text(t(.torrentAdd))
+                                .font(Theme.font(.caption, weight: .medium))
+                                .foregroundStyle(Theme.textPrimary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Theme.fieldBg, in: RoundedRectangle(cornerRadius: 6))
                         .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .hoverDim()
+                    .help(t(.torrentAddHint))
                 }
-                .buttonStyle(.plain)
-                .help(t(.torrentDefaultDo))
-                Button {
-                    defaultHandlerPrompted = true
-                } label: {
-                    HoverLabel(text: t(.torrentDefaultLater), size: 10, color: Theme.textSecondary)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(t(.torrentDefaultLater))
             }
+        }
+    }
+
+    // MARK: - Loading state
+
+    private var loadingBanner: some View {
+        HStack(spacing: 8) {
+            PopSpinner(size: 11, color: Theme.accent)
+            Text(t(torrent.fetchingMetadata ? .torrentFetching : .torrentStartingEngine))
+                .font(Theme.font(.caption, weight: .medium))
+                .foregroundStyle(Theme.textSecondary)
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .frame(maxWidth: .infinity)
-        .background(Theme.rowBg, in: RoundedRectangle(cornerRadius: 7))
+        .background(Theme.rowBg, in: RoundedRectangle(cornerRadius: 8))
     }
 
-    /// Register this bundle as the default handler for `.torrent` documents and
-    /// `magnet:` links. Mirrors PanelView's settings-screen offer (kept local, not
-    /// shared, so this file's only new import is CoreServices — no cross-file
-    /// coupling). Once Pop owns the type, Finder shows Pop's icon on .torrent files.
-    private func makePopDefaultForTorrent() {
-        let bundleID = Bundle.storageIdentifier
-        LSSetDefaultRoleHandlerForContentType(
-            "org.bittorrent.torrent" as CFString, .all, bundleID as CFString)
-        LSSetDefaultHandlerForURLScheme("magnet" as CFString, bundleID as CFString)
-    }
-
-    // MARK: - Empty: one context-aware add button (drop bonus)
+    // MARK: - Empty state
 
     private var emptyZone: some View {
-        // One row, styled like the converter row: icon + label on the left, an
-        // "open" arrow on the right. Tapping routes a magnet already on the
-        // clipboard straight in, or opens the .torrent picker otherwise
-        // (addTapped()). Drop stays a bonus — the popover hides on focus loss,
-        // so drag-from-Finder is unreliable as the primary path.
         Button(action: addTapped) {
-            HStack(spacing: 8) {
-                Image(systemName: "plus.circle")
-                    .font(.system(size: 12))
-                    .foregroundStyle(dropTargeted ? Theme.editing : Theme.textSecondary)
-                Text("\(t(.torrentAdd)) · .torrent / magnet")
-                    .font(Theme.font(.callout))
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(1)
-                Spacer()
-                Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.textSecondary)
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(dropTargeted ? Theme.accentSoft : Theme.fieldBg)
+                        .frame(width: 28, height: 28)
+                    Image(systemName: "arrow.down.doc")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(dropTargeted ? Theme.accent : Theme.textSecondary)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(t(.torrentEmptyTitle))
+                        .font(Theme.font(.callout, weight: .medium))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                    Text(t(.torrentEmptySubtitle))
+                        .font(Theme.font(.micro))
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 9)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(Theme.rowBg, in: RoundedRectangle(cornerRadius: 7))
+        .background(Theme.rowBg, in: RoundedRectangle(cornerRadius: 8))
         .overlay(
-            RoundedRectangle(cornerRadius: 7)
-                .stroke(dropTargeted ? Theme.editing : .clear, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(
+                    dropTargeted ? Theme.accent : Theme.divider,
+                    style: StrokeStyle(lineWidth: 1, dash: dropTargeted ? [] : [4, 3])
+                )
         )
-        .hoverHighlight(7)
+        .hoverHighlight(8)
         .help(t(.torrentAddHint))
-        .snapshotAwareDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
-            Task {
-                for provider in providers {
-                    guard let url = await loadFileURL(provider),
-                          url.pathExtension.lowercased() == "torrent",
-                          let data = try? Data(contentsOf: url) else { continue }
-                    add(source: .file(data, url: url))
-                }
-            }
-            return true
-        }
     }
 
-    // MARK: - Active list
-
-    private var activeList: some View {
-        VStack(spacing: 8) {
-            header
-            if !torrentCollapsed {
-                // No animation: the list reveals/hides instantly so the header
-                // never drifts (Pop's panel must not jump/twitch).
-                listBody
-            }
-        }
-    }
-
-    /// Module header: the title in the bright primary color (matching the other
-    /// module headers), the aggregate speeds secondary, a compact add (while
-    /// downloading), and the module fold chevron.
-    private var doneCount: Int { torrent.torrents.filter { $0.stats?.finished ?? false }.count }
-
-    private var header: some View {
-        HStack(spacing: 6) {
-            // fold chevron on the LEFT: reads as "expand the section", away from
-            // the ↓/↑ speed arrows.
-            rowIcon(torrentCollapsed ? "chevron.forward" : "chevron.down",
-                    help: t(torrentCollapsed ? .tipExpandList : .tipCollapseList)) {
-                torrentCollapsed.toggle()
-            }
-            Text(t(.torrentLabel))
-                .font(Theme.font(.callout))
-                .foregroundStyle(Theme.textPrimary)
-            // glance stat: how many are done out of the total, without expanding.
-            Text("· ✓ \(doneCount)/\(torrent.torrents.count)")
-                .font(Theme.font(.caption))
-                .foregroundStyle(Theme.textSecondary)
-                .monospacedDigit()
-                .fixedSize()
-            Spacer(minLength: 6)
-            // labeled add, visually separate from the fold control. Same
-            // context-aware behavior as the empty-state button (addTapped()).
-            Button(action: addTapped) {
-                HStack(spacing: 4) {
-                    Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
-                    Text(t(.torrentAdd)).font(Theme.font(.caption))
-                }
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Theme.divider, lineWidth: 1))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(t(.torrentLabel))
-            .hoverHighlight(5)
-        }
-    }
-
-    /// No inner scroll: the torrent rows render inline and the whole panel is the
-    /// single scroll (the panel caps its own height in StatusItemController). A
-    /// per-module scroll here would nest inside the panel's, and the panel never
-    /// puts a scroll inside a scroll.
-    private var listBody: some View {
-        VStack(spacing: 6) {
-            ForEach(torrent.torrents) { row($0) }
-        }
-    }
-
-    // MARK: - Row (two lines, no per-row expand)
+    // MARK: - Active torrent card
 
     private func row(_ item: TorrentController.TorrentItem) -> some View {
         let stats = item.stats
-        let pct = Int((stats?.fraction ?? 0) * 100)
+        let fraction = min(max(stats?.fraction ?? 0, 0), 1)
+        let pct = Int(fraction * 100)
         let finished = stats?.finished ?? false
         let paused = item.optimisticPaused ?? (item.pausedByPolicy || stats?.state == .paused)
         let errored = stats?.state == .error
-        // The download glyph lights up only while bytes are ACTUALLY flowing:
-        // white when live and receiving, gray when paused, stalled (no peers)
-        // or not started yet — the color answers "is it downloading right now?"
-        // at a glance.
         let downloadingNow = !paused && !finished && !errored && !item.filesMissing
-            && stats?.state == .live && (stats?.downloadBps ?? 0) > 0
-        return VStack(spacing: 4) {
-            // Line 1: status glyph, name, tight action cluster.
-            HStack(spacing: 6) {
-                if confirmingRemove == item.id {
-                    // Confirm takes the whole line — full width for clear options.
-                    removeConfirm(item)
-                } else {
-                    Image(systemName: item.filesMissing ? "folder.badge.questionmark"
-                                    : (errored ? "exclamationmark.triangle.fill"
-                                    : (finished ? "checkmark.circle.fill" : "arrow.down.circle")))
-                        .font(.system(size: 12))
-                        .foregroundStyle(item.filesMissing || errored ? Theme.accentRed
-                                       : (finished ? Theme.accentGreen
-                                       : (downloadingNow ? Theme.textPrimary : Theme.textSecondary)))
+            && stats?.state == .live
+
+        return VStack(alignment: .leading, spacing: 6) {
+            if confirmingRemove == item.id {
+                removeConfirm(item)
+            } else {
+                // Line 1: icon + name + actions
+                HStack(spacing: 6) {
+                    Image(systemName: statusSymbol(item: item, errored: errored, finished: finished, paused: paused))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(statusColor(item: item, errored: errored, finished: finished, downloadingNow: downloadingNow))
+
                     Text(shortName(item.name))
-                        .font(Theme.font(.callout))
-                        .foregroundStyle(Theme.listText)
+                        .font(Theme.font(.callout, weight: .medium))
+                        .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
+
                     Spacer(minLength: 4)
-                    HStack(spacing: 0) {
-                        // Multi-file torrents expand into a per-file list (toggle each
-                        // file's download, watch per-file progress). Single-file rows
-                        // have nothing to unfold, so the chevron is theirs only.
+
+                    HStack(spacing: 2) {
                         if item.files.count > 1 {
                             rowIcon(torrent.expandedIds.contains(item.id) ? "chevron.up" : "chevron.down",
-                                    help: t(torrent.expandedIds.contains(item.id)
-                                            ? .tipCollapse : .tipExpand)) {
-                                torrent.toggleExpanded(item.id)   // instant, no animation — the panel must not drift
+                                    help: t(torrent.expandedIds.contains(item.id) ? .tipCollapse : .tipExpand)) {
+                                torrent.toggleExpanded(item.id)
                             }
                         }
-                        // Pause/resume is available in EVERY state: while downloading it
-                        // stops/resumes the download; when finished it stops/resumes
-                        // SEEDING (previously the only way to stop seeding was remove or
-                        // the ratio-1.0 policy — a real UX gap).
                         rowPlayPause(paused: paused) {
                             paused ? torrent.resume(id: item.id) : torrent.pause(id: item.id)
                         }
                         if finished {
-                            // Close the panel first: it is keyboard-transparent and
-                            // hands focus back to the app underneath after clicks, which
-                            // would yank Finder straight back down (the "flash and hide").
-                            // With the popover closed, maybeReturnFocus() early-returns and
-                            // Finder stays forward — same pattern as clipboard copy-and-paste.
                             rowIcon("folder", help: t(.tipOpenFolder)) {
                                 model.closePanel?()
                                 torrent.revealInFinder(id: item.id)
@@ -274,22 +205,29 @@ struct TorrentView: View {
                         }
                     }
                 }
-            }
-            // Line 2 (dim): percent + files done/total + speeds + eta.
-            if confirmingRemove != item.id {
-                secondLine(item: item, pct: pct, finished: finished, stats: stats)
-            }
-            // Expanded: per-file list with individual on/off + progress.
-            if confirmingRemove != item.id, torrent.expandedIds.contains(item.id), item.files.count > 1 {
-                fileList(item)
+
+                // Progress bar
+                progressBar(
+                    fraction: stats?.state == .initializing ? (stats?.checkingFraction ?? 0) : fraction,
+                    errored: errored || item.filesMissing,
+                    paused: paused,
+                    finished: finished
+                )
+
+                // Line 2: stats / ETA / error
+                secondLine(item: item, pct: pct, finished: finished, paused: paused, errored: errored, stats: stats)
+
+                // Expanded multi-file selector
+                if torrent.expandedIds.contains(item.id), item.files.count > 1 {
+                    fileList(item)
+                }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Theme.rowBg, in: RoundedRectangle(cornerRadius: 7))
+        .padding(10)
+        .background(Theme.cardBg, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.divider, lineWidth: 1))
         .contentShape(Rectangle())
-        .menuTargetOutline(7)
-        // SPEC: docs/spec.md — "Torrents: the row's right-click menu".
+        .menuTargetOutline(8)
         .contextMenu {
             Button(t(paused ? .torrentResume : .torrentPause).capitalizedFirst) {
                 paused ? torrent.resume(id: item.id) : torrent.pause(id: item.id)
@@ -312,44 +250,75 @@ struct TorrentView: View {
         }
     }
 
-    /// Per-file rows under an expanded torrent: a switch to include/exclude each
-    /// file (rqbit re-selects live, so toggling on resumes a skipped file), the
-    /// name, and its own progress — done ✓, a percent while downloading, or "—"
-    /// when excluded. No inner scroll — the whole panel is the single scroll.
+    private func statusSymbol(item: TorrentController.TorrentItem, errored: Bool, finished: Bool, paused: Bool) -> String {
+        if item.filesMissing { return "folder.badge.questionmark" }
+        if errored { return "exclamationmark.triangle.fill" }
+        if finished { return "checkmark.circle.fill" }
+        if paused { return "pause.circle" }
+        return "arrow.down.circle.fill"
+    }
+
+    private func statusColor(item: TorrentController.TorrentItem, errored: Bool, finished: Bool, downloadingNow: Bool) -> Color {
+        if item.filesMissing || errored { return Theme.error }
+        if downloadingNow { return Theme.accent }
+        if finished { return Theme.textSecondary }
+        return Theme.textTertiary
+    }
+
+    private func progressBar(fraction: Double, errored: Bool, paused: Bool, finished: Bool) -> some View {
+        let fill: Color = errored
+            ? Theme.error
+            : (paused ? Theme.textTertiary.opacity(0.45) : (finished ? Theme.accent.opacity(0.6) : Theme.accent))
+        return GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Theme.fieldBg)
+                    .frame(height: 3.5)
+                Capsule()
+                    .fill(fill)
+                    .frame(width: max(fraction > 0 ? 4 : 0, geo.size.width * CGFloat(min(max(fraction, 0), 1))),
+                           height: 3.5)
+            }
+        }
+        .frame(height: 4)
+    }
+
+    // MARK: - Expanded File List
+
     private func fileList(_ item: TorrentController.TorrentItem) -> some View {
         let progress = item.stats?.fileProgressBytes ?? []
         let listed = item.files.filter { !$0.removed }
         let selectedCount = listed.filter { $0.selected }.count
-        return VStack(spacing: 3) {
-            Rectangle().fill(Theme.divider).frame(height: 1).padding(.vertical, 2)
-            // Bulk toggle: select / deselect every file at once, with a live count.
-            HStack(spacing: 12) {
+        return VStack(spacing: 4) {
+            NativeHairline()
+                .padding(.vertical, 2)
+            HStack(spacing: 10) {
                 Text("\(selectedCount)/\(listed.count)")
-                    .font(Theme.font(.micro)).foregroundStyle(Theme.textTertiary).monospacedDigit()
+                    .font(Theme.digits(.micro, weight: .medium))
+                    .foregroundStyle(Theme.textTertiary)
                 Spacer(minLength: 0)
                 Button { torrent.setAllFilesSelected(id: item.id, selected: true) } label: {
-                    HoverLabel(text: t(.torrentAll), size: 9, color: Theme.textSecondary)
+                    HoverLabel(text: t(.torrentAll), size: 10, color: Theme.textSecondary)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(t(.torrentAll))
                 Button { torrent.setAllFilesSelected(id: item.id, selected: false) } label: {
-                    HoverLabel(text: t(.torrentNone), size: 9, color: Theme.textSecondary)
+                    HoverLabel(text: t(.torrentNone), size: 10, color: Theme.textSecondary)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(t(.torrentNone))
             }
-            .padding(.horizontal, 4)
-            .padding(.bottom, 1)
+            .padding(.bottom, 2)
+
             ForEach(listed, id: \.index) { file in
                 if confirmingFileRemove == "\(item.id)#\(file.index)" {
                     removeChoice(deleteHelp: t(.torrentFileDeleteHelp), keepHelp: t(.torrentFileKeepHelp),
-                                 size: 9, onCancel: { confirmingFileRemove = nil }) { deleteData in
+                                 size: 10, onCancel: { confirmingFileRemove = nil }) { deleteData in
                         confirmingFileRemove = nil
                         torrent.removeFile(id: item.id, fileIndex: file.index, deleteData: deleteData)
                     }
-                    .padding(.leading, 4)
                 } else {
                     fileRow(item, file, progress: progress)
                 }
@@ -370,30 +339,29 @@ struct TorrentView: View {
             ))
             Text(shortName(file.name))
                 .font(Theme.font(.caption))
-                .foregroundStyle(file.selected ? Theme.listText : Theme.textTertiary)
+                .foregroundStyle(file.selected ? Theme.textPrimary : Theme.textTertiary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 6)
             Group {
                 if !file.selected {
-                    // Excluded file: show what was already downloaded of it —
-                    // partial data may still be on disk — not just its total
-                    // size.
                     Text(bytes > 0
                          ? "\(SizeFormatting.sizeText(bytes)) / \(SizeFormatting.sizeText(file.lengthBytes))"
                          : SizeFormatting.sizeText(file.lengthBytes))
                         .foregroundStyle(Theme.textTertiary)
                 } else if done {
-                    Image(systemName: "checkmark").foregroundStyle(Theme.accentGreen)
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Theme.accent)
                 } else {
-                    Text("\(pct)%").foregroundStyle(Theme.textSecondary).monospacedDigit()
+                    Text("\(pct)%")
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
-            .font(Theme.font(.caption))
+            .font(Theme.digits(.micro, weight: .medium))
             .fixedSize()
             Button { confirmingFileRemove = "\(item.id)#\(file.index)" } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(Theme.textTertiary)
                     .frame(width: 16, height: 16)
                     .contentShape(Rectangle())
@@ -402,7 +370,7 @@ struct TorrentView: View {
             .hoverHighlight(4)
             .help(t(.torrentFileRemoveHelp))
         }
-        .padding(.leading, 4)
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
         .menuTargetOutline(4, depth: 1)
         .contextMenu {
@@ -413,56 +381,50 @@ struct TorrentView: View {
     }
 
     @ViewBuilder
-    private func secondLine(item: TorrentController.TorrentItem, pct: Int, finished: Bool, stats: TorrentStats?) -> some View {
+    private func secondLine(item: TorrentController.TorrentItem, pct: Int, finished: Bool,
+                            paused: Bool, errored: Bool, stats: TorrentStats?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             if item.filesMissing {
-                // Payload was deleted from disk under the download; the torrent is
-                // paused. Tapping the play button (already visible) re-downloads.
                 Text(t(.torrentFilesRemoved))
-                    .font(Theme.font(.micro))
-                    .foregroundStyle(Theme.accentRed)
+                    .font(Theme.font(.micro, weight: .medium))
+                    .foregroundStyle(Theme.error)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.8)
+            } else if errored {
+                Text(t(.torrentDownloadError))
+                    .font(Theme.font(.micro, weight: .medium))
+                    .foregroundStyle(Theme.error)
+                    .lineLimit(1)
             } else if stats?.state == .initializing, let stats, stats.checkedBytes > 0 {
-                // Re-checking the payload on disk after a start. rqbit's byte count
-                // here is how much it has hashed, not how much is downloaded.
                 Text("\(t(.torrentVerifying)) · \(Int(stats.checkingFraction * 100))%")
-                    .font(Theme.font(.micro))
+                    .font(Theme.digits(.micro, weight: .medium))
                     .foregroundStyle(Theme.textSecondary)
-                    .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
             } else if finished {
-                Text("100%")
+                Text(t(.torrentComplete))
                     .font(Theme.font(.micro, weight: .semibold))
-                    .foregroundStyle(Theme.accentGreen)
-                    .monospacedDigit()
-                Text(doneTail(stats: stats))
-                    .font(Theme.font(.micro))
+                    .foregroundStyle(Theme.textPrimary)
+                Text(doneTail(stats: stats, paused: paused))
+                    .font(Theme.digits(.micro))
                     .foregroundStyle(Theme.textSecondary)
-                    .monospacedDigit()
                     .lineLimit(1)
+            } else if paused {
+                Text(pausedTail(item: item, pct: pct, stats: stats))
+                    .font(Theme.digits(.micro))
+                    .foregroundStyle(Theme.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             } else {
-                // Always ONE line: a compact stat font (like the speed panel), and
-                // minimumScaleFactor shrinks it a touch for the long cases (many
-                // files, big sizes, multi-day ETA) rather than ever wrapping to a
-                // second or third row.
                 Text(downloadingTail(item: item, pct: pct, stats: stats))
-                    .font(Theme.font(.micro))
+                    .font(Theme.digits(.micro))
                     .foregroundStyle(Theme.textSecondary)
-                    .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.8)
             }
             Spacer(minLength: 0)
         }
     }
 
-    /// Line-2 while downloading: "12% · 4/22 · 0.8 / 5.0 GB · ↓ 1.6 MB/s · 1h 33m".
-    /// File fraction only for multi-file torrents (a lone "1/1" is noise) + the
-    /// downloaded/total size + download rate + eta. Upload is deliberately omitted
-    /// here — it only matters once done (shown on the finished row), and dropping
-    /// it keeps this line on one row. Done count from rqbit's per-file byte progress.
     private func downloadingTail(item: TorrentController.TorrentItem, pct: Int, stats: TorrentStats?) -> String {
         var parts: [String] = ["\(pct)%"]
         let selected = item.files.filter { $0.selected }
@@ -474,16 +436,27 @@ struct TorrentView: View {
         if let s = stats, s.totalBytes > 0 {
             parts.append("\(SizeFormatting.sizeText(s.progressBytes)) / \(SizeFormatting.sizeText(s.totalBytes))")
         }
-        parts.append("↓\(rate(stats?.downloadBps ?? 0))")
+        parts.append("↓ \(rate(stats?.downloadBps ?? 0))")
         parts.append(etaText(stats?.etaSeconds))
         return parts.joined(separator: " · ")
     }
 
-    /// Line-2 when finished: "100% · 4.8 GB · ↑ 40 KB/s" — total size + seed rate.
-    private func doneTail(stats: TorrentStats?) -> String {
+    private func pausedTail(item: TorrentController.TorrentItem, pct: Int, stats: TorrentStats?) -> String {
+        var parts: [String] = [t(.torrentPausedLabel), "\(pct)%"]
+        if let s = stats, s.totalBytes > 0 {
+            parts.append("\(SizeFormatting.sizeText(s.progressBytes)) / \(SizeFormatting.sizeText(s.totalBytes))")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func doneTail(stats: TorrentStats?, paused: Bool) -> String {
         var parts: [String] = []
         if let s = stats, s.totalBytes > 0 { parts.append(SizeFormatting.sizeText(s.totalBytes)) }
-        parts.append("↑\(rate(stats?.uploadBps ?? 0))")
+        if paused {
+            parts.append(t(.torrentPausedLabel))
+        } else {
+            parts.append("↑ \(rate(stats?.uploadBps ?? 0))")
+        }
         return "· " + parts.joined(separator: " · ")
     }
 
@@ -506,13 +479,12 @@ struct TorrentView: View {
         }
     }
 
-    /// SPEC: docs/spec.md "Removing a torrent: what each choice deletes".
     private func removeChoice(deleteHelp: String, keepHelp: String, size: CGFloat,
                               onCancel: @escaping () -> Void,
                               choose: @escaping (_ deleteData: Bool) -> Void) -> some View {
         HStack(spacing: 10) {
             Button { choose(true) } label: {
-                HoverLabel(text: t(.torrentRemoveDelete), size: size, color: Theme.accentRed)
+                HoverLabel(text: t(.torrentRemoveDelete), size: size, color: Theme.error)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .contentShape(Rectangle())
@@ -531,7 +503,7 @@ struct TorrentView: View {
             .help(t(.quitCancel))
             .layoutPriority(1)
             Button { choose(false) } label: {
-                HoverLabel(text: t(.torrentRemoveTorrent), size: size, color: Theme.accentRed)
+                HoverLabel(text: t(.torrentRemoveTorrent), size: size, color: Theme.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .contentShape(Rectangle())
@@ -539,14 +511,11 @@ struct TorrentView: View {
             .buttonStyle(.plain)
             .help(keepHelp)
             .layoutPriority(1)
-            Color.clear.frame(width: size > 9 ? 22 : 16, height: 1)
         }
     }
 
     // MARK: - Actions
 
-    /// Context-aware add: a magnet already on the clipboard wins over the file
-    /// picker, so one button covers both paths without asking which is meant.
     private func addTapped() {
         if let s = NSPasteboard.general.string(forType: .string),
            s.lowercased().hasPrefix("magnet:") {
@@ -556,12 +525,7 @@ struct TorrentView: View {
         }
     }
 
-    /// Pick a `.torrent` from disk (NSOpenPanel, restricted to the torrent type)
-    /// and hand its bytes to the add sheet. The primary add path, since the
-    /// popover can't reliably host a Finder drag.
     private func openTorrentPicker() {
-        // Start in Downloads (where browsers save .torrent files); the sidebar
-        // still lets the user browse anywhere.
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         guard let url = FilePicker.open(types: UTType(filenameExtension: "torrent").map { [$0] } ?? [],
                                         startIn: downloads).first,
@@ -569,11 +533,20 @@ struct TorrentView: View {
         add(source: .file(data, url: url))
     }
 
-    /// Open the add sheet immediately; it fetches the file list inside itself and
-    /// shows a "fetching…" state meanwhile, so a magnet paste isn't silent for
-    /// seconds. The sheet — not this view — runs fetchFiles and confirmAdd.
     private func add(source: TorrentController.AddSource) {
         model.openTorrentAddSheet?(source)
+    }
+
+    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        Task {
+            for provider in providers {
+                guard let url = await loadFileURL(provider),
+                      url.pathExtension.lowercased() == "torrent",
+                      let data = try? Data(contentsOf: url) else { continue }
+                add(source: .file(data, url: url))
+            }
+        }
+        return true
     }
 
     private func loadFileURL(_ provider: NSItemProvider) async -> URL? {
@@ -596,27 +569,24 @@ struct TorrentView: View {
                          action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Theme.textSecondary)
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .hoverHighlight(4)
+        .hoverHighlight(5)
         .help(help)
     }
 
-    /// The play/pause row control. Play uses the house rounded `PlayGlyph` (the
-    /// one play glyph across the app); pause keeps SF's `pause.fill`. Same 22pt
-    /// hit target and hover as `rowIcon`.
     private func rowPlayPause(paused: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Group {
                 if paused {
-                    PlayGlyph(color: Theme.textPrimary, box: 11)
+                    PlayGlyph(color: Theme.textPrimary, box: 10)
                 } else {
                     Image(systemName: "pause.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
@@ -624,18 +594,15 @@ struct TorrentView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(t(paused ? .tipPlayPause : .tipPlayPause))
-        .hoverHighlight(4)
+        .help(t(paused ? .torrentResume : .torrentPause))
+        .hoverHighlight(5)
     }
 
-    /// Last path component, so a nested file shows its name, not the full path.
     private func shortName(_ name: String) -> String {
         let last = name.split(whereSeparator: { $0 == "/" }).last.map(String.init) ?? name
         return Substitutions.isolate(last, or: Substitutions.isolate(name))
     }
 
-    /// Decimal byte-rate (like the converter's sizes) with a localized unit —
-    /// every speed carries its own unit, no bare numbers.
     private func rate(_ bps: Int64) -> String {
         let b = Double(max(0, bps))
         if b >= 1_000_000 { return String(format: "%.1f %@", b / 1_000_000, t(.unitMBs)) }
@@ -643,7 +610,6 @@ struct TorrentView: View {
         return "\(Int(b)) \(t(.unitBs))"
     }
 
-    /// Compact remaining time (e.g. `6m 13s`); `—` when the engine has no estimate.
     private func etaText(_ seconds: Int?) -> String {
         guard let s = seconds, s > 0 else { return "—" }
         let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
@@ -653,7 +619,6 @@ struct TorrentView: View {
     }
 }
 
-// SPEC: docs/spec.md "Removing a torrent: what each choice deletes".
 struct TorrentRemovalMenu: View {
     let lang: AppLanguage
     let sourceAvailable: Bool
@@ -669,7 +634,7 @@ struct TorrentRemovalMenu: View {
             choice(.torrentShortAll, help: .torrentRemoveDeleteHelp, .all)
             Spacer(minLength: 4)
             Button(action: cancel) {
-                HoverLabel(text: L10n.t(.quitCancel, lang), size: 10, color: Theme.textTertiary)
+                HoverLabel(text: L10n.t(.quitCancel, lang), size: 11, color: Theme.textTertiary)
                     .lineLimit(1)
                     .contentShape(Rectangle())
             }
@@ -680,7 +645,7 @@ struct TorrentRemovalMenu: View {
     private func choice(_ title: L10nKey, help: L10nKey,
                         _ value: TorrentController.RemovalChoice) -> some View {
         Button { choose(value) } label: {
-            HoverLabel(text: L10n.t(title, lang), size: 10, color: Theme.textPrimary)
+            HoverLabel(text: L10n.t(title, lang), size: 11, color: Theme.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .contentShape(Rectangle())
