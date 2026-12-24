@@ -104,6 +104,7 @@ struct KeyboardLockView: View {
         }
         .onAppear {
             permissions.refresh()
+            lock.refreshAccessibilityNotice()
             if permissions.alert == .stale { lock.remeasure() }
         }
     }

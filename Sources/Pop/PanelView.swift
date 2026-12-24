@@ -75,9 +75,7 @@ struct PanelView: View {
     private var chrome: some View {
         HStack(spacing: 8) {
             HStack(spacing: 7) {
-                Circle()
-                    .fill(Theme.accent)
-                    .frame(width: 8, height: 8)
+                PopLogoMark()
                 Text("Pop")
                     .font(Theme.font(.title, weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
@@ -94,6 +92,22 @@ struct PanelView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .frame(width: panelWidth)
+    }
+
+    /// Pop's geometric lowercase "p" mark: vertical capsule stem + slightly detached Signal Coral bowl dot.
+    private struct PopLogoMark: View {
+        var body: some View {
+            HStack(alignment: .top, spacing: 1.5) {
+                Capsule()
+                    .fill(Theme.textPrimary)
+                    .frame(width: 2.8, height: 13.5)
+                Circle()
+                    .fill(Theme.accent)
+                    .frame(width: 7.2, height: 7.2)
+            }
+            .frame(height: 14, alignment: .center)
+            .accessibilityHidden(true)
+        }
     }
 
     private func headerIcon(_ symbol: String, help: String = "",

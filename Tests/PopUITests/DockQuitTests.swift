@@ -153,7 +153,7 @@ final class DockQuitTests {
         }
     }
 
-    @Test func testClosingLastWindowDoesNotTerminateHop() {
+    @Test func testClosingLastWindowDoesNotTerminatePop() {
         #expect(!(AppDelegate().applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared)))
     }
 }

@@ -11,6 +11,8 @@ struct TorrentAddSheet: View {
     @AppStorage(SettingsKey.appLanguage) private var languageRaw = "auto"
     @State private var pending: TorrentController.PendingAdd?
     @State private var failed = false
+    @State private var submitError: String?
+    @State private var submitting = false
     @State private var selected: Set<Int> = []
     @State private var destPath: String
     private let defaultDirPath: String
@@ -53,7 +55,16 @@ struct TorrentAddSheet: View {
     private var fits: Bool { DiskSpace.fits(requiredBytes: requiredBytes, availableBytes: availableBytes) }
     private var canDownload: Bool {
         guard let pending, !pending.files.isEmpty else { return false }
-        return !selected.isEmpty && fits
+        return !selected.isEmpty && fits && !submitting
+    }
+
+    private var defaultDirLabel: String {
+        let systemDownloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path
+        if defaultDirPath == systemDownloads { return t(.convDestDownloads) }
+        return Substitutions.isolate(
+            URL(fileURLWithPath: defaultDirPath).lastPathComponent,
+            or: t(.convDestDownloads)
+        )
     }
 
     // MARK: - Body
@@ -70,6 +81,11 @@ struct TorrentAddSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     destinationRow
                     freeSpaceLine
+                }
+                if let submitError {
+                    PopInlineBanner(tone: .error, message: submitError, onDismiss: {
+                        self.submitError = nil
+                    })
                 }
             } else if failed {
                 errorState
@@ -204,7 +220,7 @@ struct TorrentAddSheet: View {
                 .font(Theme.font(.body))
                 .foregroundStyle(Theme.textPrimary)
             Spacer(minLength: 8)
-            SettingChip(t(.convDestDownloads), active: destPath == defaultDirPath) {
+            SettingChip(defaultDirLabel, active: destPath == defaultDirPath) {
                 destPath = defaultDirPath
             }
             SettingChip(destPath == defaultDirPath
@@ -249,14 +265,19 @@ struct TorrentAddSheet: View {
 
             if pending != nil {
                 Button(action: download) {
-                    Text(t(.torrentDownload))
-                        .font(Theme.font(.body, weight: .semibold))
-                        .foregroundStyle(canDownload ? Theme.onAccent : Theme.disabledForeground)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(canDownload ? Theme.accent : Theme.disabledSurface,
-                                    in: RoundedRectangle(cornerRadius: 8))
-                        .contentShape(Rectangle())
+                    HStack(spacing: 6) {
+                        if submitting {
+                            PopSpinner(size: 11, color: Theme.onAccent)
+                        }
+                        Text(t(.torrentDownload))
+                            .font(Theme.font(.body, weight: .semibold))
+                            .foregroundStyle(canDownload || submitting ? Theme.onAccent : Theme.disabledForeground)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(canDownload || submitting ? Theme.accent : Theme.disabledSurface,
+                                in: RoundedRectangle(cornerRadius: 8))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(t(.torrentDownload))
@@ -270,6 +291,8 @@ struct TorrentAddSheet: View {
 
     private func download() {
         guard canDownload, let pending else { return }
+        submitting = true
+        submitError = nil
         let indices = selected
         let folder = URL(fileURLWithPath: destPath)
         Task {
@@ -277,7 +300,8 @@ struct TorrentAddSheet: View {
                 try await torrent.confirmAdd(pending, selectedIndices: indices, outputFolder: folder)
                 onClose()
             } catch {
-                failed = true
+                submitting = false
+                submitError = t(.torrentReadFailed)
             }
         }
     }

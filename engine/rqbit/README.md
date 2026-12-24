@@ -1,9 +1,9 @@
 # Selective torrent storage
 
 The source patch targets rqbit v9.0.1 at the commit recorded in `source.json`.
-It includes storage regressions and uses existing dependencies. The engine is
-built separately from Hop. Adding these sources does not replace an installed
-engine or update the downloadable engine manifest.
+It includes storage regressions and uses existing dependencies. Pop builds the
+patched engine from source via `scripts/build-rqbit.sh` and bundles the resulting
+binary inside `Pop.app/Contents/Helpers/rqbit`.
 
 ## Storage contract
 
@@ -77,15 +77,10 @@ JSON results and engine logs remain in the evidence directory.
 The build targets Apple Silicon and Intel macOS 14 or later. Intel execution is
 checked under Rosetta; physical Intel validation is separate. Six upstream tests remain explicitly
 ignored, including external-peer/DHT/tracker scenarios and a Miri-specific test.
-Windows, production signing, delivery and a complete Hop release check
-require their own validation. The CLI still reports upstream version 9.0.1;
-identify this build through the pinned patch and binary checksum. Publishing
-requires a distinct engine artifact and the normal signed-engine release flow.
+The CLI still reports upstream version `9.0.1`; identify this build through the
+pinned patch and binary checksum.
 
-The signed distribution uses packaging version `9.0.1.1` and the filename
-`rqbit-9.0.1-hop.1-universal`. The fourth numeric component is Hop's build revision;
-Hop requires that revision before starting torrents. The upstream CLI version
-remains `9.0.1`. Build both targets with `MACOSX_DEPLOYMENT_TARGET=14.0` and
-`--release --target aarch64-apple-darwin` or `--target x86_64-apple-darwin`, then
-combine their `rqbit` executables with `lipo -create`. Verify and sign the combined
-binary through the signed-helper distribution flow.
+Run `./scripts/build-rqbit.sh` to clone/prepare the patched source, build the
+release `rqbit` executable for the host architecture, and install it to
+`engine/rqbit/bin/rqbit` (copied and signed into `dist/Pop.app/Contents/Helpers/rqbit`
+by `./scripts/build-app.sh`).

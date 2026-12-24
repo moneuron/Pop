@@ -12,7 +12,6 @@ struct SettingsWindowView: View {
     @AppStorage(Theme.themeKey) private var themeRaw = "auto"
     @AppStorage(TorrentController.downloadDirKey) private var torrentDownloadDir = ""
     @State private var launchAtLogin = false
-    @State private var lidRuleInstalled = KeepAwakeController.lidRuleInstalled
 
     private let lang: AppLanguage = .en
     private func t(_ key: L10nKey) -> String { L10n.t(key, lang) }
@@ -103,35 +102,7 @@ struct SettingsWindowView: View {
                 .padding(.vertical, 11)
 
                 // Conditional closed-lid sudoers rule revocation (ONLY when installed on disk)
-                if lidRuleInstalled {
-                    NativeHairline()
-                        .padding(.horizontal, 14)
-
-                    HStack(spacing: 8) {
-                        Text(t(.lidRuleInstalled))
-                            .font(Theme.font(.caption))
-                            .foregroundStyle(Theme.textSecondary)
-                        Spacer(minLength: 8)
-                        Button {
-                            model.keepAwake.removeLidRule()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                lidRuleInstalled = KeepAwakeController.lidRuleInstalled
-                            }
-                        } label: {
-                            Text(t(.permRevoke))
-                                .font(Theme.font(.caption, weight: .semibold))
-                                .foregroundStyle(Theme.error)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Theme.errorBg, in: RoundedRectangle(cornerRadius: 5))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .hoverDim()
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                }
+                LidRuleRevokeSection(awake: model.keepAwake, lang: lang)
             }
             .background(Theme.cardBg, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.divider, lineWidth: 1))
@@ -150,7 +121,7 @@ struct SettingsWindowView: View {
         .background(Theme.panelBackground)
         .id(model.themeVersion)
         .onAppear {
-            lidRuleInstalled = KeepAwakeController.lidRuleInstalled
+            model.keepAwake.refreshLidRuleInstalled()
             guard !Snapshot.active else { return }
             if let known = LaunchAtLogin.shared.known { launchAtLogin = known }
             Task {
@@ -206,6 +177,49 @@ struct SettingsWindowView: View {
             if let actual = await LaunchAtLogin.shared.set(on), actual != on {
                 launchAtLogin = actual
             }
+        }
+    }
+}
+
+private struct LidRuleRevokeSection: View {
+    @ObservedObject var awake: KeepAwakeController
+    let lang: AppLanguage
+
+    private func t(_ key: L10nKey) -> String { L10n.t(key, lang) }
+
+    var body: some View {
+        if awake.lidRuleInstalled {
+            NativeHairline()
+                .padding(.horizontal, 14)
+
+            HStack(spacing: 8) {
+                Text(t(.lidRuleInstalled))
+                    .font(Theme.font(.caption))
+                    .foregroundStyle(Theme.textSecondary)
+                Spacer(minLength: 8)
+                Button {
+                    awake.removeLidRule()
+                } label: {
+                    HStack(spacing: 5) {
+                        if awake.removingLidRule {
+                            PopSpinner(size: 9, color: Theme.error)
+                        }
+                        Text(t(.permRevoke))
+                            .font(Theme.font(.caption, weight: .semibold))
+                            .foregroundStyle(Theme.error)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Theme.errorBg, in: RoundedRectangle(cornerRadius: 5))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverDim()
+                .disabled(awake.removingLidRule || awake.lidChanging)
+                .opacity(awake.removingLidRule || awake.lidChanging ? 0.5 : 1)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
     }
 }

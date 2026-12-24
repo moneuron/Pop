@@ -47,6 +47,11 @@ final class KeyboardLockController: ObservableObject {
 
     func clearError() { lastError = nil }
 
+    func refreshAccessibilityNotice() {
+        guard !Snapshot.active else { return }
+        if trusted() { needsAccessibilityNotice = false }
+    }
+
     func setSnapshotState(locked: Bool, remaining: Int? = nil, locking: Int? = nil,
                           needsAccessibility: Bool = false, error: String? = nil,
                           chordProgress: Double? = nil) {

@@ -45,8 +45,9 @@ final class KeepAwakeController: ObservableObject {
     @Published private(set) var lidChanging = false { didSet { syncAppNap() } }
     @Published private(set) var pendingLidTarget: Bool?
     @Published private(set) var lidError: String?
+    @Published private(set) var lidRuleInstalled: Bool = false
+    @Published private(set) var removingLidRule = false
     private var lidOperation = UUID()
-    private var removingLidRule = false
 
     /// Test seam: replaces the real pmset/sudo/NSAppleScript execution.
     private let lidApplier: ((Bool) async -> Bool)?
@@ -61,6 +62,7 @@ final class KeepAwakeController: ObservableObject {
     init(demo: Bool, lidApplier: ((Bool) async -> Bool)? = nil, napGuard: AppNapGuard? = nil) {
         self.lidApplier = lidApplier
         self.napGuard = napGuard
+        self.lidRuleInstalled = Self.lidRuleInstalled
         isActive = true
         selected = Self.options.first { $0.label == "4h" }
         until = Date().addingTimeInterval(4 * 3600)
@@ -69,6 +71,7 @@ final class KeepAwakeController: ObservableObject {
 
     init() {
         self.lidApplier = nil
+        self.lidRuleInstalled = Self.lidRuleInstalled
         napGuard = AppNapGuard(reason: "Pop — keep awake")
         LidDimmer.restorePendingAtLaunch()
         revertLidIfPending()
@@ -259,6 +262,7 @@ final class KeepAwakeController: ObservableObject {
                 let changed = self.lidApplied != disabled
                 self.lidApplied = disabled
                 self.lidError = nil
+                self.lidRuleInstalled = Self.lidRuleInstalled
                 if applier == nil {
                     UserDefaults.standard.set(disabled, forKey: Self.lidPendingKey)
                 }
@@ -318,11 +322,15 @@ final class KeepAwakeController: ObservableObject {
         return FileManager.default.fileExists(atPath: lidRulePath)
     }
 
+    func refreshLidRuleInstalled() {
+        lidRuleInstalled = Self.lidRuleInstalled
+    }
+
     /// Restores sleep first and drops the rule second, under ONE off-main password
     /// prompt: removing the rule while `SleepDisabled` is 1 would leave a Mac that
     /// never sleeps and no longer any way for Pop to revert it without asking again.
     func removeLidRule() {
-        guard !Snapshot.active, Self.lidRuleInstalled, !lidApplied, !lidChanging,
+        guard !Snapshot.active, Self.lidRuleInstalled, !lidChanging,
               !removingLidRule else { return }
         removingLidRule = true
         let shell = "/usr/bin/pmset disablesleep 0 && /bin/rm -f \(Self.lidRulePath)"
@@ -336,7 +344,8 @@ final class KeepAwakeController: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.removingLidRule = false
-                guard !failed, !KeepAwakeController.lidRuleInstalled else { return }
+                self.lidRuleInstalled = KeepAwakeController.lidRuleInstalled
+                guard !failed, !self.lidRuleInstalled else { return }
                 self.lidApplied = false
                 UserDefaults.standard.set(false, forKey: Self.lidPendingKey)
                 self.updateLidDimmer()
