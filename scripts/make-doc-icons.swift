@@ -1,15 +1,15 @@
-// Generates one iconset per document type Hop can open: a sheet of paper with
-// a folded corner, Hop's asterisk, and the format on an ink band at the foot.
-// A document must never look like a copy of the app (Anton, 2026-07-27) — the
-// app icon is a cream plate, these are paper, and the band names the format so
-// a folder full of them reads at a glance.
+// Generates the document icon for .torrent files Pop can open: a crisp sheet
+// of paper with a folded corner, Pop's lowercase "p" mark (ink stem + Signal
+// Coral detached dot), and the format label on a dark charcoal band at the foot.
 //
-// Every size is drawn at its own scale rather than downsampled, so the band
-// stays crisp. Below 64pt the label is dropped: the text would be a smudge at
-// that size, and Finder always shows the file name next to a small icon.
+// Every size (16..1024) is drawn natively via NSBitmapImageRep and packed
+// directly into a standard 10-slot PNG-chunk .icns container (no iconutil
+// dependency). Below 64px the label is omitted so it stays crisp in Finder.
 //
 // Run: swift scripts/make-doc-icons.swift <output-dir>
 import AppKit
+import CoreGraphics
+import Foundation
 
 struct DocType {
     let iconName: String
@@ -18,59 +18,58 @@ struct DocType {
 
 // Must stay in sync with CFBundleDocumentTypes in scripts/Info.plist.
 let types = [
-    DocType(iconName: "DocPlugin", label: "PLUGIN"),
     DocType(iconName: "DocTorrent", label: "TORRENT"),
-    DocType(iconName: "DocRar", label: "RAR"),
-    DocType(iconName: "DocZip", label: "ZIP"),
-    DocType(iconName: "Doc7z", label: "7Z"),
-    DocType(iconName: "DocTar", label: "TAR"),
-    DocType(iconName: "DocGz", label: "GZ"),
-    DocType(iconName: "DocTgz", label: "TGZ"),
-    DocType(iconName: "DocBz2", label: "BZ2"),
-    DocType(iconName: "DocXz", label: "XZ"),
 ]
 
-/// icns slots: every entry is (pixel size, file name inside the iconset).
-let slots: [(CGFloat, String)] = [
-    (16, "icon_16x16.png"),
-    (32, "icon_16x16@2x.png"),
-    (32, "icon_32x32.png"),
-    (64, "icon_32x32@2x.png"),
-    (128, "icon_128x128.png"),
-    (256, "icon_128x128@2x.png"),
-    (256, "icon_256x256.png"),
-    (512, "icon_256x256@2x.png"),
-    (512, "icon_512x512.png"),
-    (1024, "icon_512x512@2x.png"),
+let slots: [(Int, String)] = [
+    (16, "icp4"),
+    (32, "ic11"),
+    (32, "icp5"),
+    (64, "ic12"),
+    (128, "ic07"),
+    (256, "ic13"),
+    (256, "ic08"),
+    (512, "ic14"),
+    (512, "ic09"),
+    (1024, "ic10"),
 ]
 
-/// The label is legible from here up; below it the band stays blank.
 let labelThreshold: CGFloat = 64
 
-let cream = NSColor(red: 0.973, green: 0.968, blue: 0.955, alpha: 1)
-let ink = NSColor(white: 0.05, alpha: 1)
+let cream = NSColor(srgbRed: 0.985, green: 0.982, blue: 0.974, alpha: 1)
+let ink = NSColor(srgbRed: 0x14 / 255.0, green: 0x14 / 255.0, blue: 0x18 / 255.0, alpha: 1)
+let coral = NSColor(srgbRed: 0xF2 / 255.0, green: 0x43 / 255.0, blue: 0x2A / 255.0, alpha: 1)
 let paper = NSColor(white: 1.0, alpha: 1)
-let edge = NSColor(white: 0.72, alpha: 1)
-let flapFill = NSColor(white: 0.87, alpha: 1)
+let edge = NSColor(white: 0.74, alpha: 1)
+let flapFill = NSColor(white: 0.88, alpha: 1)
 
-/// Hop's four-line asterisk — the same construction as the app icon.
-func drawAsterisk(in box: NSRect) {
-    let center = NSPoint(x: box.midX, y: box.midY)
-    let radius = box.width * 0.38
-    let path = NSBezierPath()
-    for i in 0..<8 {
-        let angle = CGFloat(i) * .pi / 4 + .pi / 8
-        path.move(to: center)
-        path.line(to: NSPoint(x: center.x + cos(angle) * radius,
-                              y: center.y + sin(angle) * radius))
-    }
-    path.lineWidth = max(1, box.width * 0.095)
-    path.lineCapStyle = .round
-    ink.setStroke()
-    path.stroke()
+/// Pop's lowercase "p" mark: vertical capsule stem + slightly detached Signal Coral dot.
+func drawPopMark(in box: NSRect, ctx: CGContext) {
+    let H = box.height
+    let sw = H * (52.0 / 240.0)
+    let gap = H * (23.0 / 240.0)
+    let dotD = H * (134.0 / 240.0)
+    let totalW = sw + gap + dotD
+    let scale = min(1.0, box.width / totalW)
+    let h = H * scale
+    let w = sw * scale
+    let g = gap * scale
+    let d = dotD * scale
+    let W = w + g + d
+
+    let originX = box.midX - W / 2.0
+    let originY = box.midY - h / 2.0
+
+    let stemRect = CGRect(x: originX, y: originY, width: w, height: h)
+    ctx.setFillColor(ink.cgColor)
+    ctx.addPath(CGPath(roundedRect: stemRect, cornerWidth: w / 2.0, cornerHeight: w / 2.0, transform: nil))
+    ctx.fillPath()
+
+    let dotRect = CGRect(x: originX + w + g, y: originY + h - d, width: d, height: d)
+    ctx.setFillColor(coral.cgColor)
+    ctx.fillEllipse(in: dotRect)
 }
 
-/// The sheet: rounded on three corners, cut and folded on the top right.
 func sheetPaths(_ r: NSRect, fold: CGFloat) -> (body: NSBezierPath, flap: NSBezierPath) {
     let radius = r.width * 0.055
     let body = NSBezierPath()
@@ -96,9 +95,6 @@ func sheetPaths(_ r: NSRect, fold: CGFloat) -> (body: NSBezierPath, flap: NSBezi
     return (body, flap)
 }
 
-/// Shrink the type until the widest label fits the band, then centre it. The
-/// margins are generous on purpose: a long format like TORRENT pressed against
-/// both edges reads as cramped even when it technically fits (Anton, 2026-07-27).
 func drawLabel(_ text: String, in band: NSRect) {
     let available = band.width * 0.70
     var size = band.height * 0.56
@@ -116,21 +112,23 @@ func drawLabel(_ text: String, in band: NSRect) {
     (text as NSString).draw(at: origin, withAttributes: attrs)
 }
 
-func render(_ type: DocType, size: CGFloat) -> Data {
-    // An explicit bitmap rather than NSImage.lockFocus: on a Retina Mac locking
-    // focus rasterizes at the backing scale, so every slot came out at twice its
-    // pixel size and iconutil silently filed them under the wrong sizes.
+func render(_ type: DocType, size px: Int) -> Data {
+    let size = CGFloat(px)
     guard let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil,
-        pixelsWide: Int(size), pixelsHigh: Int(size),
+        pixelsWide: px, pixelsHigh: px,
         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-        colorSpaceName: .calibratedRGB, bytesPerRow: 0, bitsPerPixel: 0)
-    else {
-        fputs("no bitmap for \(type.iconName) at \(size)\n", stderr)
+        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+    ) else {
+        fputs("no bitmap for \(type.iconName) at \(px)\n", stderr)
         exit(1)
     }
     NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    let nsCtx = NSGraphicsContext(bitmapImageRep: rep)!
+    NSGraphicsContext.current = nsCtx
+    let cgCtx = nsCtx.cgContext
+    cgCtx.setAllowsAntialiasing(true)
+    cgCtx.setShouldAntialias(true)
 
     let sheet = NSRect(x: size * 0.14, y: size * 0.04, width: size * 0.72, height: size * 0.92)
     let (body, flap) = sheetPaths(sheet, fold: sheet.width * 0.24)
@@ -149,18 +147,19 @@ func render(_ type: DocType, size: CGFloat) -> Data {
     flapFill.setFill()
     flap.fill()
 
-    // The outline last, so neither the band nor the flap paints over it. Without
-    // it a white sheet vanishes into Finder's light background.
     edge.setStroke()
     body.lineWidth = max(1, size * 0.008)
     body.stroke()
 
-    let mark = sheet.width * 0.50
+    let markH = sheet.width * 0.50
     let paperTop = sheet.maxY
     let paperBottom = band.maxY
-    drawAsterisk(in: NSRect(x: sheet.midX - mark / 2,
-                            y: (paperBottom + paperTop) / 2 - mark / 2,
-                            width: mark, height: mark))
+    drawPopMark(
+        in: NSRect(x: sheet.midX - markH / 2,
+                   y: (paperBottom + paperTop) / 2 - markH / 2 - size * 0.01,
+                   width: markH, height: markH),
+        ctx: cgCtx
+    )
 
     if size >= labelThreshold {
         drawLabel(type.label, in: band)
@@ -169,22 +168,33 @@ func render(_ type: DocType, size: CGFloat) -> Data {
     NSGraphicsContext.restoreGraphicsState()
 
     guard let png = rep.representation(using: .png, properties: [:]) else {
-        fputs("render failed for \(type.iconName) at \(size)\n", stderr)
+        fputs("render failed for \(type.iconName) at \(px)\n", stderr)
         exit(1)
     }
     return png
 }
 
-let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "."
-let fm = FileManager.default
+func appendBE32(_ data: inout Data, _ value: UInt32) {
+    var be = value.bigEndian
+    withUnsafeBytes(of: &be) { data.append(contentsOf: $0) }
+}
+
+let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "assets"
+try! FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
 
 for type in types {
-    let iconset = URL(fileURLWithPath: outDir).appendingPathComponent("\(type.iconName).iconset")
-    try? fm.removeItem(at: iconset)
-    try! fm.createDirectory(at: iconset, withIntermediateDirectories: true)
-    for (size, name) in slots {
-        let png = render(type, size: size)
-        try! png.write(to: iconset.appendingPathComponent(name))
+    var body = Data()
+    for (px, ostype) in slots {
+        let png = render(type, size: px)
+        body.append(contentsOf: ostype.utf8)
+        appendBE32(&body, UInt32(8 + png.count))
+        body.append(png)
     }
-    print("iconset: \(type.iconName)")
+    var icns = Data()
+    icns.append(contentsOf: "icns".utf8)
+    appendBE32(&icns, UInt32(8 + body.count))
+    icns.append(body)
+    let outPath = URL(fileURLWithPath: outDir).appendingPathComponent("\(type.iconName).icns").path
+    try! icns.write(to: URL(fileURLWithPath: outPath))
+    print("doc-icns: \(outPath) (10 sizes)")
 }
