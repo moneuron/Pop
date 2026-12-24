@@ -202,7 +202,7 @@ def main():
     proof = {'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
              'network': 'sandbox-exec: loopback only', 'cases': [], 'passed': False}
     try:
-        with tempfile.TemporaryDirectory(prefix='hop-engine-e2e-', dir='/private/tmp') as temporary:
+        with tempfile.TemporaryDirectory(prefix='pop-engine-e2e-', dir='/private/tmp') as temporary:
             for label, existing, aligned in [('shared-absent', False, False),
                                              ('shared-existing', True, False),
                                              ('aligned-absent', False, True)]:

@@ -1,94 +1,70 @@
-# Hop
+# Pop Development Guide
 
-Follow the mandatory [local build cleanup rules](local-verification/README.md#local-build-cleanup) for verification, packaging and screenshot builds.
+## Requirements
 
-A macOS menu bar timer with a dot-matrix display in the spirit of
-[interval](https://supercommon.systems) — dark, minimal, glowing dots.
+- macOS 14.0+ (Apple Silicon or Intel)
+- Swift 5.9+ / Xcode Command Line Tools
+- Rust (`rustup`, toolchain pinned in `engine/rqbit/source.json`) for building the bundled `rqbit` torrent engine
 
-The name comes from "hop" — the little word that accompanies a quick,
-nimble move: one click and everything you need is here. Hop — done.
+## Building and Testing
 
-## Features
+### Command Line Tools on macOS 27.x (without Xcode.app)
 
-- Presets 5 / 10 / 30 / 60 minutes, ±5 min buttons (they work during a countdown too)
-- A preset pressed during a countdown doesn't kill the timer: the active one
-  goes into the stash, and the ↩ button next to the presets restores and resumes it
-- Countdown right in the menu bar (can be disabled in the gear settings)
-- Finish signal: sound + notification / sound only / silent
-- Keep awake: prevents the Mac from sleeping — 15/30 min, 1/2/4/8 h or ∞, a moon in the menu bar
-- System tab: cpu/gpu (load + temperature), memory, network ↓↑, disk,
-  battery (cycles, health), adapter watts; polling only while the tab is open
-- Counts toward a target date — doesn't drift, survives Mac sleep
-
-## Build and run
+If the default CLT SDK omits `SwiftUIMacros`, point `SDKROOT` at `MacOSX26.5.sdk`:
 
 ```sh
-./scripts/build-app.sh            # builds "dist/Hop.app"
-./scripts/build-app.sh --install  # + updates "/Applications/Hop.app" and relaunches
+SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk \
+CLANG_MODULE_CACHE_PATH=/tmp/pop-cache/clang \
+SWIFTPM_MODULECACHE_OVERRIDE=/tmp/pop-cache/swift \
+  swift build --build-system native --disable-sandbox
 ```
 
-Requires macOS 14+ and Xcode (or Command Line Tools with Swift 5.9+).
-
-The installed app lives in `/Applications/Hop.app`: launch via
-Spotlight (⌘Space → "Hop"), quit via gear → quit. No server is needed —
-the app is fully self-contained.
-
-Launch at login: the "launch at login" toggle in the app settings.
-
-## Development
+Run the Swift Testing suite (`PopCoreTests` + `PopUITests`, serialized because UI tests share `NSApplication` and `UserDefaults`):
 
 ```sh
-python3 -B scripts/build-budget.py swift test   # core tests (HopCore)
-python3 -B scripts/build-budget.py swift build  # dev build
-./.build/debug/Hop --snapshot out.png   # render the panel to PNG
+SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk \
+CLANG_MODULE_CACHE_PATH=/tmp/pop-cache/clang \
+SWIFTPM_MODULECACHE_OVERRIDE=/tmp/pop-cache/swift \
+  swift test --build-system native --disable-sandbox \
+  --enable-swift-testing --disable-xctest --no-parallel \
+  -Xswiftc -F -Xswiftc /Library/Developer/CommandLineTools/Library/Developer/Frameworks \
+  -Xlinker -F -Xlinker /Library/Developer/CommandLineTools/Library/Developer/Frameworks \
+  -Xlinker -rpath -Xlinker /Library/Developer/CommandLineTools/Library/Developer/Frameworks
 ```
 
-Spec: [docs/spec.md](docs/spec.md)
+## Building the Torrent Engine (`rqbit`)
 
-## Release process
+Pop bundles a patched build of [rqbit](https://github.com/ikatson/rqbit) (pinned in `engine/rqbit/source.json` with `engine/rqbit/selective-storage.patch`):
 
-Development happens in the `dev` branch — all iterations, experiments and
-intermediate states live there. Only what has been explicitly approved
-for release lands in `main`:
+```sh
+./scripts/build-rqbit.sh
+```
 
-1. `git checkout main && git merge dev`
-2. a line in `CHANGELOG.md`
-3. `./scripts/release.sh X.Y.Z [--critical]` — builds, zips, signs with
-   Ed25519 and uploads the builds, then `latest.json`, to `downloads/hop/` on
-   every mirror through `scripts/upload-release.sh` (the Russian mirror fetches
-   them from hop.tools itself and checks SHA-256)
-4. commit in the website repo + `./deploy.sh` — the update ships to users
-5. `git tag vX.Y.Z` in this repo
-6. after `Hop.dmg` is attached to the immutable GitHub release, update
-   `version` and `sha256` in
-   [`Casks/hop.rb`](https://github.com/antonyshakirov/homebrew-tap/blob/main/Casks/hop.rb),
-   then commit and push the tap
+The resulting binary is placed at `engine/rqbit/bin/rqbit` (gitignored). Debug runs resolve it automatically via `POP_RQBIT_BINARY` or `engine/rqbit/bin/rqbit`; release bundles load only `Pop.app/Contents/Helpers/rqbit`.
 
-Production-cask validation runs only in the disposable macOS runner defined
-by the tap's `.github/workflows/test.yml`. The workflow audits the cask,
-installs it under the runner's temporary directory, launches it briefly,
-terminates that exact process, and uninstalls it without `--zap`.
+## Building `Pop.app`
 
-Never install or launch the production cask on the development Mac: a
-temporary copy has the same bundle identity as `/Applications/Hop.app` and
-can start a second production instance. Local app verification uses only
-`./scripts/build-app.sh --install --dev` and `/Applications/Hop Dev.app`,
-removed after the check with `./scripts/remove-dev.sh`.
-`zap` is also forbidden during verification because it intentionally removes
-Hop's saved preferences and Application Support data.
+```sh
+./scripts/build-app.sh            # release build → dist/Pop.app
+./scripts/build-app.sh --debug    # fast debug build → dist/Pop.app
+./scripts/build-app.sh --install  # build and copy to /Applications/Pop.app
+```
 
-Auto-update watches `antonshakirov.com/downloads/hop/latest.json`
-(silently, once an hour — `UpdateChecker.checkInterval`; installs only when
-the timer and awake are inactive;
-can be disabled in settings, or trigger an update manually with the button).
-Installation is possible only with a valid Ed25519 signature of the archive.
+`build-app.sh` ad-hoc signs `Contents/Helpers/rqbit` and `Pop.app` with Hardened Runtime and `scripts/Pop.entitlements`, then verifies with `codesign --verify --deep --strict`.
 
-### Installed Dev lid response check
+## Offscreen UI Snapshots
 
-`/Applications/Hop Dev.app/Contents/MacOS/Hop --hardware-lid-check` is an
-explicit live check, not part of isolated unit tests. It requires an approved
-idle Dev hardware service, an open lid and an initially clear sleep-disable flag.
-It measures acknowledged ON/OFF, tests rapid latest-intent sequences and checks
-that OFF stays restored for twelve seconds. It temporarily changes only its own
-lid lease, verifies readback, and refuses existing ownership or pending recovery.
-The ordinary Hop application is never replaced or restarted by this check.
+Debug builds include a `--snapshot` hook for rendering light/dark screenshots without Screen Recording permission:
+
+```sh
+.build/debug/Pop --snapshot /tmp/pop-dark.png --theme dark --demo
+.build/debug/Pop --snapshot /tmp/pop-light.png --theme light --demo
+.build/debug/Pop --snapshot /tmp/pop-settings.png --theme dark --window-settings
+```
+
+## Local State and Isolation
+
+- Bundle ID: `local.pop.app`
+- Application Support: `~/Library/Application Support/local.pop.app`
+- Closed-lid sudoers rule: `/etc/sudoers.d/pop-pmset` (removable from **Settings → Permissions**)
+- Pop never reads or modifies Hop's preferences, data directory, or helpers.

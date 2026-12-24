@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Pop App Icon (accent): macOS continuous squircle (412x412, inset 50)
+       Lowercase "p" mark: vertical capsule stem + slightly detached solid dot bowl. -->
+  <defs>
+    <linearGradient id="plateGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF5E42"/>
+      <stop offset="100%" stop-color="#E63824"/>
+    </linearGradient>
+    <linearGradient id="topSheen" x1="0" y1="0" x2="0" y2="0.5">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="plateClip">
+      <path d="M 194.2 50 L 317.8 50 C 439.34 50 462 72.66 462 194.2 L 462 317.8 C 462 439.34 439.34 462 317.8 462 L 194.2 462 C 72.66 462 50 439.34 50 317.8 L 50 194.2 C 50 72.66 72.66 50 194.2 50 Z"/>
+    </clipPath>
+    <filter id="plateShadow" x="-12%" y="-10%" width="124%" height="126%">
+      <feDropShadow dx="0" dy="5" stdDeviation="10" flood-color="#000000" flood-opacity="0.20"/>
+    </filter>
+    <filter id="markShadow" x="-15%" y="-15%" width="130%" height="136%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="8" flood-color="#000000" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <!-- Squircle Plate -->
+  <path d="M 194.2 50 L 317.8 50 C 439.34 50 462 72.66 462 194.2 L 462 317.8 C 462 439.34 439.34 462 317.8 462 L 194.2 462 C 72.66 462 50 439.34 50 317.8 L 50 194.2 C 50 72.66 72.66 50 194.2 50 Z" fill="url(#plateGrad)" filter="url(#plateShadow)"/>
+  <g clip-path="url(#plateClip)">
+    <rect x="50" y="50" width="412" height="206" fill="url(#topSheen)"/>
+    <path d="M 194.2 50 L 317.8 50 C 439.34 50 462 72.66 462 194.2 L 462 317.8 C 462 439.34 439.34 462 317.8 462 L 194.2 462 C 72.66 462 50 439.34 50 317.8 L 50 194.2 C 50 72.66 72.66 50 194.2 50 Z" fill="none" stroke="#ffffff" stroke-opacity="0.24" stroke-width="3"/>
+  </g>
+
+  <!-- Lowercase "p" Mark (H=240, stemW=52, gap=23, dotD=134, optically centered) -->
+  <g filter="url(#markShadow)">
+    <rect x="151.5" y="139.5" width="52" height="240" rx="26" fill="#FFFFFF"/>
+    <circle cx="293.5" cy="206.5" r="67" fill="#FFFFFF"/>
+  </g>
+</svg>
