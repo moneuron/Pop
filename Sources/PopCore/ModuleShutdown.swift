@@ -11,7 +11,6 @@ public enum ModuleShutdown {
         case openStretchFiled
         case downloadsPause
         case jobFinishesInItsWindow
-        case remindersGoQuiet
     }
 
     /// What the modules are doing right now; the app fills it in from its
@@ -23,22 +22,19 @@ public enum ModuleShutdown {
         public var activeDownloads: Int
         public var converterBusy: Bool
         public var archiveRunning: Bool
-        public var armedReminders: Int
 
         public init(timerRunning: Bool = false,
                     keepAwakeActive: Bool = false,
                     trackerRunning: Bool = false,
                     activeDownloads: Int = 0,
                     converterBusy: Bool = false,
-                    archiveRunning: Bool = false,
-                    armedReminders: Int = 0) {
+                    archiveRunning: Bool = false) {
             self.timerRunning = timerRunning
             self.keepAwakeActive = keepAwakeActive
             self.trackerRunning = trackerRunning
             self.activeDownloads = activeDownloads
             self.converterBusy = converterBusy
             self.archiveRunning = archiveRunning
-            self.armedReminders = armedReminders
         }
     }
 
@@ -51,7 +47,6 @@ public enum ModuleShutdown {
         case "torrent": return activity.activeDownloads > 0 ? .downloadsPause : nil
         case "convert": return activity.converterBusy ? .jobFinishesInItsWindow : nil
         case "archive": return activity.archiveRunning ? .jobFinishesInItsWindow : nil
-        case "todos": return activity.armedReminders > 0 ? .remindersGoQuiet : nil
         default: return nil
         }
     }

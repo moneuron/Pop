@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import PopCore
 
-/// Dev mode: `--snapshot <out.png> [--theme light|dark] [--panel-active|--panel-empty|--panel-states|--settings|--todocard|--torrent-addsheet|--keylock-overlay] [--revoke-row]`
+/// Dev mode: `--snapshot <out.png> [--theme light|dark] [--panel-active|--panel-empty|--panel-states|--settings|--torrent-addsheet|--keylock-overlay] [--revoke-row]`
 /// renders any Pop surface offscreen to a PNG and exits.
 @MainActor
 enum Snapshot {
@@ -30,14 +30,10 @@ enum Snapshot {
         UserDefaults.standard.set(true, forKey: KeepAwakeController.keepDisplayKey)
 
         let model = AppModel(preview: false)
-        // Clear any persisted todos from the cli sandbox before seeding
-        for item in model.todos.list.items { model.todos.delete(item.id) }
 
         let content: AnyView
         if args.contains("--settings") || args.contains("--window-settings") {
             content = AnyView(SettingsWindowView().environmentObject(model))
-        } else if args.contains("--todocard") {
-            content = AnyView(demoTaskCard())
         } else if args.contains("--torrent-addsheet") {
             content = AnyView(TorrentAddSheet(source: .link("magnet:?xt=urn:btih:demo"), torrent: model.torrent) {})
         } else if args.contains("--keylock-overlay") {
@@ -118,24 +114,7 @@ enum Snapshot {
         // 3. Keyboard lock: active countdown with Unlock button
         model.keyboardLock.setSnapshotState(locked: true, remaining: 272)
 
-        // 4. To-dos: active with reminder + note + star, normal active, completed
-        model.todos.add(text: "Ship Pop 1.0 release notes")
-        model.todos.add(text: "Verify closed-lid sudoers rule")
-        model.todos.add(text: "Clean up legacy icons")
-        let ids = model.todos.list.items.map(\.id)
-        if ids.count >= 3 {
-            model.todos.setImportant(ids[0], true)
-            model.todos.setNote(ids[0], to: "Confirm notarization and README screenshots")
-            var when = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-            when.hour = 15; when.minute = 30
-            if let date = Calendar.current.date(from: when) {
-                let future = date > Date() ? date : Calendar.current.date(byAdding: .day, value: 1, to: date)!
-                model.todos.setReminder(ids[0], at: future, repeatDays: [2, 4, 6])
-            }
-            model.todos.toggle(ids[2])
-        }
-
-        // 5. Torrents: downloading + paused (multi-file)
+        // 4. Torrents: downloading + paused (multi-file)
         model.torrent.setSnapshotState(torrents: demoActiveTorrents())
     }
 
@@ -181,39 +160,12 @@ enum Snapshot {
             error: nil
         )
 
-        // 4. To-dos: single task
-        model.todos.add(text: "Grant Accessibility for keyboard lock")
-
-        // 5. Torrents: starting engine + error + missing-files row
+        // 4. Torrents: starting engine + error + missing-files row
         model.torrent.setSnapshotState(
             torrents: demoErrorTorrents(),
             engineStarting: true,
             engineError: L10n.t(.torrentEngineFailed, .en)
         )
-    }
-
-    private static func demoTaskCard() -> some View {
-        var components = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-        components.hour = 15
-        components.minute = 30
-        let reminderDate = Calendar.current.date(from: components) ?? Date().addingTimeInterval(3600)
-        let draft = TaskCardDraft(
-            text: "Ship Pop 1.0 release notes",
-            note: "Confirm ad-hoc signing, bundled rqbit helper, and light/dark UI snapshots before tagging.",
-            important: true,
-            reminder: ReminderDraft(date: reminderDate, repeatDays: [2, 4, 6])
-        )
-        return VStack(spacing: 0) {
-            TaskCardView(
-                draft: .constant(draft),
-                lang: .en,
-                onCommit: {},
-                deletion: CardDeletion(needsConfirm: false, delete: {})
-            )
-        }
-        .padding(16)
-        .frame(width: 368)
-        .background(Theme.panelBackground)
     }
 
     private static func demoActiveTorrents() -> [TorrentController.TorrentItem] {

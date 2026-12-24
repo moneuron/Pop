@@ -21,17 +21,12 @@ enum L10nKey: String, CaseIterable {
     case launchAtLogin, lidRuleInstalled
     case menuCloseWindows, menuDisableAwake, menuOpen, menuQuit
     case notifBody, notifTitle, notifTorrentDownloaded, notifTorrentDownloadedSeeding, notifTorrentSeedingFinished
-    case onbSampleTaskA, onbSampleTaskB
     case permAccessibilityTitle, permGrant, permNoAccess, permRevoke
     case quitCancel, quitConfirm, quitConfirmBody, quitConfirmTitle
-    case remindDone, remindSnooze
     case settingsTitle, statusActive, statusOff
     case themeAuto, themeDark, themeLight
     case tipAwakeFor, tipAwakeForever, tipCollapse, tipCollapseList, tipExpand, tipExpandList
-    case tipHasNote, tipLockFor, tipLockForever, tipOpenFolder
-    case todoDeleteHint, todoDoneLabel, todoImportantLabel, todoNotePlaceholder
-    case todoRemindClear, todoRemindLabel, todoRemindPickDate, todoRemindToday, todoRemindTomorrow
-    case todoRepeatLabel, todosEmpty, todosLabel, todosNew
+    case tipLockFor, tipLockForever, tipOpenFolder
     case torrentAdd, torrentAddHint, torrentAll, torrentComplete, torrentDownload, torrentDownloadError
     case torrentEmptySubtitle, torrentEmptyTitle, torrentEngineFailed, torrentFetching
     case torrentFileDeleteHelp, torrentFileKeepHelp, torrentFileRemoveHelp, torrentFilesRemoved

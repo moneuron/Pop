@@ -6,7 +6,7 @@ import SwiftUI
 /// - Appearance (System / Light / Dark segmented control)
 /// - Download folder (path display + Choose…)
 /// - Conditional "Closed-lid rule installed — Revoke" row (only when /etc/sudoers.d/pop-pmset exists)
-/// - Quiet one-line footer ("Pop 1.0.0")
+/// - Quiet one-line footer ("Pop 1.1.0")
 struct SettingsWindowView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(Theme.themeKey) private var themeRaw = "auto"
@@ -17,7 +17,7 @@ struct SettingsWindowView: View {
     private func t(_ key: L10nKey) -> String { L10n.t(key, lang) }
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
     }
 
     private var displayDownloadPath: String {

@@ -808,10 +808,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         let colored = UserDefaults.standard
             .object(forKey: SettingsKey.coloredIndicators) as? Bool ?? true
 
-        let reminderUnseen = model.todos.list.hasUnseenFiring
-            && UserDefaults.standard.bool(forKey: SettingsKey.todoRemindMark)
-            && !off.contains("todos")
-
         let vpnMark = UserDefaults.standard.bool(forKey: SettingsKey.vpnMenuBarMark)
             && !off.contains("vpn")
 
@@ -825,7 +821,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             alertSteady: false,
             alertBlinking: false,
             blinkOn: false,
-            reminderUnseen: reminderUnseen,
             outputMix: false,
             inputMix: false,
             vpn: vpnMark ? model.vpn.mark : nil,

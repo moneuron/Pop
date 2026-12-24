@@ -14,9 +14,6 @@ enum QuitCause {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let launchLog = Logger(subsystem: "local.pop.app", category: "Launch")
     lazy var model = AppModel()
-    private let reminders = ReminderScheduler()
-    private var todosWatcher: FileWatcher?
-    private var reminderTicker: Timer?
     private var statusController: StatusItemController?
     private var settingsWindow: NSWindow?
     private var torrentAddWindow: NSWindow?
@@ -56,36 +53,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         return false
-    }
-
-    private func startReminders() {
-        guard !Snapshot.active else { return }
-        let todos = model.todos
-        todos.onRemindersChanged = { [weak self] list in self?.reminders.reschedule(list) }
-        reminders.install(todos: todos)
-        todos.reconcile()
-
-        let ticker = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
-            Task { @MainActor in todos.reconcile() }
-        }
-        ticker.tolerance = 10
-        reminderTicker = ticker
-
-        NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { _ in
-            Task { @MainActor in todos.reconcile() }
-        }
-    }
-
-    private func startTodosWatcher() {
-        guard !Snapshot.active else { return }
-        let todos = model.todos
-        let watcher = FileWatcher(url: todos.storeDirectory.appendingPathComponent("todos.json")) {
-            Task { @MainActor in todos.reloadFromDisk() }
-        }
-        watcher.start()
-        todosWatcher = watcher
     }
 
     private func observeDockWindowClosing() {
@@ -137,8 +104,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusController = StatusItemController(model: model)
         ModuleActivation.announceChange()
-        startReminders()
-        startTodosWatcher()
 
         model.openSettingsWindow = { [weak self] in
             self?.showSettingsWindow()

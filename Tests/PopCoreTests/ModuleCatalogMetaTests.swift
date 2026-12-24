@@ -9,7 +9,7 @@ final class ModuleCatalogMetaTests {
     }
 
     @Test func testFreeModulesCostNothing() {
-        for module in ["awake", "vpn", "todos", "torrent"] {
+        for module in ["awake", "vpn", "torrent"] {
             #expect(ModuleCatalogMeta.permissions(for: module).isEmpty, Comment(rawValue: module))
         }
     }
@@ -17,7 +17,7 @@ final class ModuleCatalogMetaTests {
     @Test func testAdaptiveUnionCoversOnlyEnabled() {
         let perms = ModuleCatalogMeta.permissions(forEnabled: ["awake", "keyboard"])
         #expect(perms == [.accessibility])
-        let none = ModuleCatalogMeta.permissions(forEnabled: ["awake", "todos"])
+        let none = ModuleCatalogMeta.permissions(forEnabled: ["awake", "vpn"])
         #expect(none == [])
     }
 
@@ -32,7 +32,7 @@ final class ModuleCatalogMetaTests {
     }
 
     @Test func testShortcutOptInExcludesKeyless() {
-        #expect(!(ModuleCatalogMeta.hasShortcutOptIn("todos")))
+        #expect(!(ModuleCatalogMeta.hasShortcutOptIn("vpn")))
         #expect(ModuleCatalogMeta.hasShortcutOptIn("awake"))
         #expect(ModuleCatalogMeta.hasShortcutOptIn("keyboard"))
     }

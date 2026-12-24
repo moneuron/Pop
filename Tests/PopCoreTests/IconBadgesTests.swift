@@ -174,33 +174,6 @@ final class IconBadgesTests {
         #expect(c.badges.filter { $0.corner == .bottomRight }.count == 2)
     }
 
-    // MARK: - Reminder mark (top-left, beside the "!")
-
-    @Test func testReminderMarkAppearsAloneInTheTopLeft() {
-        let c = IconBadges.compose(IconState(reminderUnseen: true))
-        #expect(c.reminder)
-        #expect(!(c.alert))
-        #expect(c.badges == [.reminder])
-        #expect(!(c.isEmpty))
-    }
-
-    @Test func testReminderMarkPairsWithTheAlertAndIsDrawnAfterIt() {
-        let c = IconBadges.compose(IconState(alertSteady: true, reminderUnseen: true))
-        #expect((c.badges) == ([.alert, .reminder]), "the ! keeps the corner; the informational dot sits beside it")
-    }
-
-    @Test func testReminderMarkIsAnOutlineShapeInMonochrome() {
-        // the "!" is the filled mark in this corner, so the dot must differ by shape
-        #expect(!(IconBadge.reminder.monoFilled))
-        #expect(IconBadge.reminder.corner == .topLeft)
-    }
-
-    @Test func testNoReminderMarkWithoutAnUnseenFiring() {
-        let c = IconBadges.compose(IconState())
-        #expect(!(c.reminder))
-        #expect(c.isEmpty)
-    }
-
     // MARK: - VPN light (bottom-left)
 
     @Test func testVPNLightShowsWhileATunnelIsUp() {
@@ -246,13 +219,6 @@ final class IconBadgesTests {
         #expect(IconBadges.compose(IconState(vpn: .up)).badges.count == 1)
     }
 
-    @Test func testReminderMarkDoesNotBlinkWithTheAlert() {
-        // the "!" is on its dark blink phase; the reminder dot is steady
-        let c = IconBadges.compose(IconState(alertBlinking: true, blinkOn: false,
-                                             reminderUnseen: true))
-        #expect(!(c.alert))
-        #expect(c.reminder)
-    }
     @Test func testOutputMixerHasAnIndependentNeutralSpeaker() {
         let composition = IconBadges.compose(IconState(outputMix: true, vpn: .up, torrentDown: true))
         #expect(composition.outputMix)

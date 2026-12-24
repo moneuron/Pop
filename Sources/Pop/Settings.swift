@@ -69,11 +69,6 @@ enum SettingsKey {
     /// tracker lifted into a fresh "clock" tab exactly once. Set on the fresh
     /// migrate path too, so the seed never runs for new installs.
     static let trackerTabSeeded = "trackerTabSeeded"
-    /// One-shot flag: models saved before the to-do module existed get "todos"
-    /// placed directly after "tracker" exactly once. Set on the fresh migrate
-    /// path too (migrate already pairs them), so the seed never runs for new
-    /// installs.
-    static let todosSeeded = "todosSeeded"
     /// One-shot flag: the legacy per-module `show*Module` toggles are read once
     /// and every OFF module is moved into the inactive bucket, after which
     /// visibility is pure membership and the toggles are never read again.
@@ -100,20 +95,6 @@ enum SettingsKey {
     /// layout rebuilt into the canonical three-tab shape exactly once. Set on
     /// the fresh migrate path too, so the seed never runs for new installs.
     static let canonicalLayoutSeeded = "canonicalLayoutSeeded"
-    /// The reminder signal: three independent switches, all ON by default. These
-    /// ARE the documented exception to "no per-badge switches" — a reminder is a
-    /// one-off user event rather than an app state, so its signal is a preference
-    /// of the same family as the timer's finish signal.
-    static let todoRemindBanner = "todoRemindBanner"
-    static let todoRemindSound = "todoRemindSound"
-    static let todoRemindMark = "todoRemindMark"
-    /// Important tasks rise to the top of their list. OFF by default: with it off,
-    /// marking a task changes nothing about where it sits.
-    static let todoImportantOnTop = "todoImportantOnTop"
-    /// Completed to-dos leave the list the day after they were ticked, into
-    /// `todos-archive.json`. ON by default: a list is for what is still to do,
-    /// and yesterday's pile only pushes today's tasks down.
-    static let todoArchiveCompleted = "todoArchiveCompleted"
     static let trackerImportantOnTop = "trackerImportantOnTop"
     /// Saving a clipboard entry to a file: an extra icon in every text row.
     /// OFF by default — most people never need it, and an icon that does nothing
@@ -154,15 +135,8 @@ enum SettingsKey {
     /// three. They are the same shape of thing — a row that opens a window and
     /// takes files — and three of them cost a crowded space three lines.
     static let toolsOneRow = "toolsOneRow"
-    /// Which day the week starts on in the reminder's weekday row: "auto" follows
-    /// the system's region, and the two explicit values override it.
-    static let firstWeekday = "firstWeekday"
     /// Defaults that are not `false`/nil/0. Registered once at launch.
     static let registeredDefaults: [String: Any] = [
-        todoRemindBanner: true,
-        todoRemindSound: true,
-        todoRemindMark: true,
-        todoArchiveCompleted: true,
         vpnMenuBarMark: true,
         soundMenuBarMark: true,
         ocrShowsWindow: true,

@@ -18,7 +18,7 @@ final class PanelContentSizingTests {
             else { defaults.removeObject(forKey: ModuleActivation.inactiveKey) }
             ModuleActivation.announceChange()
         }
-        defaults.set(["vpn", "todos", "torrent"], forKey: ModuleActivation.inactiveKey)
+        defaults.set(["vpn", "torrent"], forKey: ModuleActivation.inactiveKey)
         ModuleActivation.announceChange()
 
         let model = AppModel(preview: true)

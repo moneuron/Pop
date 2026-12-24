@@ -8,7 +8,7 @@ final class ModuleCatalogTests {
     @Test func testIdentifiersAreUniqueAndMatchThePanelDefaults() {
         let ids = ModuleCatalog.modules.map(\.id)
         #expect(Set(ids).count == ids.count)
-        #expect(ids == ["awake", "vpn", "keyboard", "todos", "torrent"])
+        #expect(ids == ["vpn", "awake", "keyboard", "torrent"])
     }
 
     @Test func testOnlyModulesAKeyCanShowCarryAnAction() {
@@ -76,12 +76,11 @@ final class ModuleCatalogTests {
         #expect(letters["keyboard"] == "k")
         #expect(letters["vpn"] == "n")
         #expect(letters["torrent"] == "d")
-        #expect(letters["todos"] == "l")
         #expect(Set(letters.values).count == letters.count)
     }
 
     @Test func testGuideCodeCarriesOnlyWhatTheUserStillSees() {
-        #expect(ModuleCatalog.guideCode(shown: ["awake", "vpn", "todos"]) == "anl")
+        #expect(ModuleCatalog.guideCode(shown: ["vpn", "awake"]) == "na")
         #expect(ModuleCatalog.guideCode(shown: []) == "")
         #expect(ModuleCatalog.guideCode(shown: ["nothing-of-the-sort"]) == "")
     }
@@ -105,7 +104,6 @@ final class ModuleCatalogTests {
             #expect(ids.contains(id), "no module answers to \(id)")
         }
         #expect(ModuleCatalog.hasSettings("awake"))
-        #expect(ModuleCatalog.hasSettings("todos"))
         #expect(ModuleCatalog.hasSettings("vpn"))
         #expect(ModuleCatalog.hasSettings("torrent"))
         #expect(!(ModuleCatalog.hasSettings("keyboard")))

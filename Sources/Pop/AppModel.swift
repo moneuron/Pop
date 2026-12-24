@@ -10,7 +10,6 @@ final class AppModel: ObservableObject {
 
     let keepAwake: KeepAwakeController
     let torrent = TorrentController()
-    let todos: TodosController
     let keyboardLock = KeyboardLockController()
     let vpn: VPNController
 
@@ -37,12 +36,8 @@ final class AppModel: ObservableObject {
 
     init(preview: Bool = false) {
         keepAwake = preview ? KeepAwakeController(demo: true) : KeepAwakeController()
-        todos = TodosController(demo: preview)
         vpn = VPNController(demo: preview)
         if preview {
-            let lang = L10n.current
-            todos.add(text: L10n.t(.onbSampleTaskA, lang))
-            todos.add(text: L10n.t(.onbSampleTaskB, lang))
             torrent.loadDemo()
             keyboardLock.loadDemo()
         }
@@ -51,9 +46,6 @@ final class AppModel: ObservableObject {
             self?.panelModuleChanged()
         })
         forwarders.append(torrent.objectWillChange.sink { [weak self] in
-            self?.panelModuleChanged()
-        })
-        forwarders.append(todos.objectWillChange.sink { [weak self] in
             self?.panelModuleChanged()
         })
         forwarders.append(keyboardLock.objectWillChange.sink { [weak self] in

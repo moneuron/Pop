@@ -112,25 +112,24 @@ public enum ModuleCatalog {
     ]
 
     public static let modules: [ModuleEntry] = [
+        ModuleEntry(id: "vpn", hiddenOnFirstRun: true, guideLetter: "n", actions: []),
         ModuleEntry(id: "awake", guideLetter: "a", actions: [
             ModuleAction(id: "open", storageKey: "hotkey_awake", hotKeyID: 3,
                          defaultCombo: ModuleCombo(keyCode: 0, modifiers: controlOption)),
         ]),
-        ModuleEntry(id: "vpn", hiddenOnFirstRun: true, guideLetter: "n", actions: []),
         ModuleEntry(id: "keyboard", guideLetter: "k", actions: [
             ModuleAction(id: "open", storageKey: "hotkey_keyboardLock", hotKeyID: 6,
                          defaultCombo: ModuleCombo(keyCode: 40, modifiers: controlOption)),
         ]),
-        ModuleEntry(id: "todos", guideLetter: "l", actions: []),
         ModuleEntry(id: "torrent", guideLetter: "d", actions: []),
     ]
 
     public static let zoneActions: [ModuleAction] = []
 
-    public static let defaultModuleOrder = "awake,vpn,keyboard,todos,torrent"
+    public static let defaultModuleOrder = "vpn,awake,keyboard,torrent"
 
     public static let modulesWithSettings: Set<String> = [
-        "awake", "todos", "vpn", "torrent",
+        "awake", "vpn", "torrent",
     ]
 
     public static func hasSettings(_ id: String) -> Bool {
@@ -154,14 +153,12 @@ public enum ModuleCatalog {
     }
 
     public static let onboardingGroups: [OnboardingGroup] = [
-        OnboardingGroup(titleID: "onbGroupTime", modules: ["todos"]),
         OnboardingGroup(titleID: "onbGroupMac", modules: ["awake", "keyboard"]),
         OnboardingGroup(titleID: "onbGroupNetwork", modules: ["vpn", "torrent"]),
     ]
 
     public static func settingsGroups(in order: [String]) -> [SettingsModuleGroup] {
         let groups: [SettingsModuleGroup] = [
-            .init(id: "time", modules: ["todos"]),
             .init(id: "system", modules: ["awake", "keyboard"]),
             .init(id: "network", modules: ["vpn", "torrent"]),
         ]

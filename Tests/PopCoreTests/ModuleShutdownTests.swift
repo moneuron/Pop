@@ -23,8 +23,6 @@ final class ModuleShutdownTests {
                                        activity: .init(trackerRunning: true)) == .openStretchFiled)
         #expect(ModuleShutdown.consequence(module: "torrent",
                                        activity: .init(activeDownloads: 2)) == .downloadsPause)
-        #expect(ModuleShutdown.consequence(module: "todos",
-                                       activity: .init(armedReminders: 1)) == .remindersGoQuiet)
     }
 
     @Test func testTheTwoJobModulesShareTheirSentence() {
@@ -37,8 +35,7 @@ final class ModuleShutdownTests {
     @Test func testAModuleAnswersOnlyForItself() {
         let busy = ModuleShutdown.Activity(timerRunning: true, keepAwakeActive: true,
                                            trackerRunning: true, activeDownloads: 3,
-                                           converterBusy: true, archiveRunning: true,
-                                           armedReminders: 5)
+                                           converterBusy: true, archiveRunning: true)
         #expect((ModuleShutdown.consequence(module: "clipboard", activity: busy)) == nil)
         #expect((ModuleShutdown.consequence(module: "system", activity: busy)) == nil)
         #expect((ModuleShutdown.consequence(module: "vpn", activity: busy)) == nil)

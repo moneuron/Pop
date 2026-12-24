@@ -7,7 +7,6 @@ struct PanelView: View {
     @AppStorage(KeepAwakeController.keepDisplayKey) private var awakeKeepDisplay = true
     @AppStorage(TorrentController.showWhenEmptyKey) private var torrentShowWhenEmpty = true
 
-    @State private var todosEditing = false
     @State private var chromeHeight: CGFloat = 0
     @State private var contentHeight: CGFloat = 0
     @State private var activationVersion = 0
@@ -66,7 +65,6 @@ struct PanelView: View {
                 model.panelFocusChanged?()
             }
         })
-        .onChange(of: todosEditing) { _, _ in syncKeyboardCapture() }
         .onDisappear {
             model.panelKeyboardCaptured = false
         }
@@ -139,7 +137,7 @@ struct PanelView: View {
         }
     }
 
-    /// Exact vertical order: 1. Awake -> 2. VPN -> 3. Keyboard Lock -> 4. To-Do -> 5. Torrents
+    /// Exact vertical order: 1. VPN -> 2. Awake -> 3. Keyboard Lock -> 4. Torrents
     private var visibleModules: [String] {
         _ = activationVersion
         let hidden = ModuleActivation.inactiveModules()
@@ -185,12 +183,6 @@ struct PanelView: View {
         }
     }
 
-    private func syncKeyboardCapture() {
-        let captured = todosEditing
-        model.panelKeyboardCaptured = captured
-        if !captured { model.panelFocusChanged?() }
-    }
-
     private func updateChromeHeight(_ height: CGFloat) {
         let rounded = ceil(height)
         guard rounded > 0, abs(rounded - chromeHeight) > 0.5 else { return }
@@ -227,10 +219,6 @@ struct PanelView: View {
         case "keyboard":
             KeyboardLockView(lock: model.keyboardLock, lang: lang,
                              closePanel: { model.closePanel?() })
-                .id(model.themeVersion)
-        case "todos":
-            TodosView(todos: model.todos, lang: lang,
-                      onEditingChanged: { todosEditing = $0 })
                 .id(model.themeVersion)
         case "torrent":
             TorrentView(torrent: model.torrent, lang: lang)

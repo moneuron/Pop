@@ -1,14 +1,13 @@
 # Pop
 
-A lightweight, local-only macOS menu bar utility focused on five everyday tools.
+A lightweight, local-only macOS menu bar utility focused on four everyday tools.
 
 ## Features
 
 1. **VPN Switches** — Quickly connect and disconnect macOS-configured VPN profiles directly from the menu bar.
 2. **Keep Awake & Closed-Lid Mode** — Prevent Mac sleep for a fixed duration or indefinitely, with optional display-stay-on and helper-free closed-lid mode (`pmset disablesleep` via a narrowly scoped one-time `/etc/sudoers.d/pop-pmset` rule that can be revoked in Settings).
 3. **Keyboard Lock** — Temporarily lock keyboard input for cleaning, with timed or indefinite duration and multiple escape paths (including holding **Esc + Shift** for 5 seconds).
-4. **To-Do List** — Quick tasks with notes, priority pinning, and local reminder notifications.
-5. **Torrents** — Magnet links and `.torrent` files with per-file selection, pause/resume, and removal, powered by a bundled loopback-only `rqbit` engine with zero external telemetry or update servers.
+4. **Torrents** — Magnet links and `.torrent` files with per-file selection, pause/resume, and removal, powered by a bundled loopback-only `rqbit` engine with zero external telemetry or update servers.
 
 ## Build & Install
 
@@ -33,7 +32,7 @@ Pop requests permissions only when you use the feature that needs them:
 
 - **Accessibility** — Required by Keyboard Lock to intercept keystrokes.
 - **Administrator privilege (one-time)** — Required only if you enable closed-lid mode, which installs `/etc/sudoers.d/pop-pmset` scoped strictly to `/usr/bin/pmset disablesleep 0|1` (revocable in **Settings → Permissions**).
-- **Notifications** — Optional, for to-do reminders and completed torrent alerts.
+- **Notifications** — Optional, for completed torrent alerts.
 - **Downloads Folder** — Default destination for torrent downloads.
 
 ## Credits & Licenses

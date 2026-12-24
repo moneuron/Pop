@@ -6,7 +6,7 @@ import PopCore
 /// The composition (which badges, where) is decided by the pure `IconBadges.compose`;
 /// this type renders `IconComposition` onto an 18pt-tall canvas with dynamic
 /// left/right clearance so corner badges never collide with the "p" stem or bowl dot.
-/// Corner logic: reminder dot top-left, awake/lid dots top-right, VPN dot and
+/// Corner logic: awake/lid dots top-right, VPN dot and
 /// torrent arrows bottom-left. Colours use the fixed Apple system palette so
 /// they read identically on every user's bar.
 @MainActor
@@ -99,7 +99,7 @@ enum MenuBarIcon {
             leftRoom = 10.0
         } else if c.torrent == .both {
             leftRoom = 6.8
-        } else if c.torrent != nil || c.vpn != nil || c.reminder || c.alert {
+        } else if c.torrent != nil || c.vpn != nil || c.alert {
             leftRoom = 6.2
         } else {
             leftRoom = 5.75
@@ -199,13 +199,9 @@ enum MenuBarIcon {
         let topY = h - 0.6 - dotD
         let botY: CGFloat = 0.6
 
-        // Top-left: attention "!" and reminder dot
+        // Top-left: attention "!"
         if c.alert {
             drawBang(color: c.colored ? alertOrange : glyph, atLeft: 1.2, top: h - 1.2)
-        }
-        if c.reminder {
-            let box = NSRect(x: c.alert ? 3.8 : 0.6, y: topY, width: dotD, height: dotD)
-            drawReminderDot(box: box, colored: c.colored, glyph: glyph)
         }
 
         // Bottom-left: torrent arrows + VPN dot
@@ -255,19 +251,6 @@ enum MenuBarIcon {
     private static func drawVPNDot(_ mark: VPNMark, box: NSRect, colored: Bool, glyph: NSColor) {
         let color: NSColor = colored ? (mark == .up ? .systemGreen : .systemOrange) : glyph
         if colored || mark == .up {
-            color.setFill()
-            NSBezierPath(ovalIn: box).fill()
-        } else {
-            color.setStroke()
-            let ring = NSBezierPath(ovalIn: box.insetBy(dx: stroke / 2, dy: stroke / 2))
-            ring.lineWidth = stroke
-            ring.stroke()
-        }
-    }
-
-    private static func drawReminderDot(box: NSRect, colored: Bool, glyph: NSColor) {
-        let color: NSColor = colored ? .systemBlue : glyph
-        if colored {
             color.setFill()
             NSBezierPath(ovalIn: box).fill()
         } else {

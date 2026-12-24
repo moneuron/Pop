@@ -30,7 +30,6 @@ public enum VPNMark: Equatable, Sendable {
 /// meaning while it is on, the shape carries it while it is off.
 public enum IconBadge: Equatable, Sendable, CaseIterable {
     case alert       // top-left: red "!" (white in mono)
-    case reminder    // top-left: informational dot (outline ring in mono)
     case inputMix
     case outputMix
     case vpn         // bottom-left: green dot while a tunnel is up
@@ -42,7 +41,7 @@ public enum IconBadge: Equatable, Sendable, CaseIterable {
 
     public var corner: BadgeCorner {
         switch self {
-        case .alert, .reminder: return .topLeft
+        case .alert: return .topLeft
         case .vpn, .vpnStalled: return .bottomLeft
         case .inputMix: return .centerRight
         case .outputMix: return .centerRight
@@ -57,7 +56,7 @@ public enum IconBadge: Equatable, Sendable, CaseIterable {
     public var monoFilled: Bool {
         switch self {
         case .alert, .noSleep, .engineTime: return true
-        case .lid, .taskTime, .reminder, .inputMix, .outputMix: return false
+        case .lid, .taskTime, .inputMix, .outputMix: return false
         // The two VPN marks are the third such pair: with colour off, a live
         // tunnel keeps the disc and a stalled one becomes a ring at the same
         // outer size. Orange has nothing to say in a monochrome bar.
@@ -74,7 +73,6 @@ public enum IconBadge: Equatable, Sendable, CaseIterable {
 /// corners).
 public struct IconComposition: Equatable, Sendable {
     public var alert: Bool         // top-left "!" — visible this frame (blink resolved)
-    public var reminder: Bool      // top-left informational dot: a reminder fired, unseen
     public var outputMix: Bool
     public var inputMix: Bool
     public var vpn: VPNMark?       // bottom-left dot: green up, orange stalled, nil none
@@ -86,13 +84,12 @@ public struct IconComposition: Equatable, Sendable {
     public var colored: Bool       // false → monochrome shape mapping
 
     public init(
-        alert: Bool = false, reminder: Bool = false, outputMix: Bool = false, inputMix: Bool = false, vpn: VPNMark? = nil,
+        alert: Bool = false, outputMix: Bool = false, inputMix: Bool = false, vpn: VPNMark? = nil,
         noSleep: Bool = false, lid: Bool = false,
         engineTime: Bool = false, taskTime: Bool = false,
         torrent: TorrentArrows? = nil, colored: Bool = true
     ) {
         self.alert = alert
-        self.reminder = reminder
         self.outputMix = outputMix
         self.inputMix = inputMix
         self.vpn = vpn
@@ -108,7 +105,6 @@ public struct IconComposition: Equatable, Sendable {
     public var badges: [IconBadge] {
         var out: [IconBadge] = []
         if alert { out.append(.alert) }
-        if reminder { out.append(.reminder) }
         if outputMix { out.append(.outputMix) }
         if inputMix { out.append(.inputMix) }
         switch vpn {
@@ -125,7 +121,7 @@ public struct IconComposition: Equatable, Sendable {
 
     /// Any decoration at all → the plain template fast path can't be used.
     public var isEmpty: Bool {
-        !alert && !reminder && !outputMix && !inputMix && vpn == nil && !noSleep && !lid && !engineTime && !taskTime
+        !alert && !outputMix && !inputMix && vpn == nil && !noSleep && !lid && !engineTime && !taskTime
             && torrent == nil
     }
 }
@@ -159,11 +155,6 @@ public struct IconState: Equatable, Sendable {
     /// The current tick's blink phase (`true` = lit). Only the blinking source
     /// obeys it; a steady source is lit regardless.
     public var blinkOn: Bool
-    /// A reminder has fired and the user has not seen it yet. Steady, never
-    /// blinking: it reports something waiting, not something wrong. Suppressed by
-    /// its own setting, unlike every other badge — a reminder is a one-off user
-    /// event rather than an app state (see the spec's note on this exception).
-    public var reminderUnseen: Bool
     /// What the VPN module has to say, or nil while no tunnel is up. Bottom-left,
     /// beside the torrent arrows when those are there: the corner is nearly always
     /// empty, and a connection is exactly the kind of thing worth seeing with the
@@ -186,7 +177,7 @@ public struct IconState: Equatable, Sendable {
         tracking: Bool = false, taskTimeInTitle: Bool = false,
         noSleep: Bool = false, lid: Bool = false,
         alertSteady: Bool = false, alertBlinking: Bool = false, blinkOn: Bool = true,
-        reminderUnseen: Bool = false, outputMix: Bool = false, inputMix: Bool = false, vpn: VPNMark? = nil,
+        outputMix: Bool = false, inputMix: Bool = false, vpn: VPNMark? = nil,
         torrentDown: Bool = false, torrentUp: Bool = false, colored: Bool = true
     ) {
         self.engine = engine
@@ -198,7 +189,6 @@ public struct IconState: Equatable, Sendable {
         self.alertSteady = alertSteady
         self.alertBlinking = alertBlinking
         self.blinkOn = blinkOn
-        self.reminderUnseen = reminderUnseen
         self.outputMix = outputMix
         self.inputMix = inputMix
         self.vpn = vpn
@@ -233,7 +223,7 @@ public enum IconBadges {
         }
 
         return IconComposition(
-            alert: alert, reminder: s.reminderUnseen, outputMix: s.outputMix, inputMix: s.inputMix, vpn: s.vpn,
+            alert: alert, outputMix: s.outputMix, inputMix: s.inputMix, vpn: s.vpn,
             noSleep: s.noSleep, lid: s.lid,
             engineTime: engineTime, taskTime: taskTime,
             torrent: torrent, colored: s.colored

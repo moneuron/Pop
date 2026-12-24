@@ -6,21 +6,19 @@ import Testing
 final class SettingsModuleGroupsTests {
     @Test func testEveryModuleAppearsExactlyOnceInLogicalGroups() {
         let groups = ModuleCatalog.settingsGroups(in: [])
-        #expect(groups.map(\.id) == ["time", "system", "network"])
+        #expect(groups.map(\.id) == ["system", "network"])
         let ids = groups.flatMap(\.modules)
         #expect(ids.count == Set(ids).count)
         #expect(Set(ids) == Set(ModuleCatalog.allIDs))
-        #expect(groups.first { $0.id == "time" }?.modules == ["todos"])
         #expect(Set(groups.first { $0.id == "system" }?.modules ?? []) == ["awake", "keyboard"])
         #expect(Set(groups.first { $0.id == "network" }?.modules ?? []) == ["vpn", "torrent"])
     }
 
     @Test func testPanelOrderWinsWithinEachGroupWithoutMovingBetweenGroups() {
-        let groups = ModuleCatalog.settingsGroups(in: ["vpn", "todos", "keyboard", "awake"])
-        #expect(groups.first?.modules == ["todos"])
+        let groups = ModuleCatalog.settingsGroups(in: ["vpn", "keyboard", "awake"])
         #expect(groups.first { $0.id == "system" }?.modules == ["keyboard", "awake"])
         #expect(groups.last?.modules.first == "vpn")
-        #expect(groups.map(\.id) == ["time", "system", "network"])
+        #expect(groups.map(\.id) == ["system", "network"])
     }
 
     @Test func testUnknownDuplicateAndMissingPanelIDsNeverDropOrDuplicateModules() {

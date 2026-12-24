@@ -31,7 +31,8 @@ final class SigningTests {
         #expect(info["CFBundleName"] as? String == "Pop")
         #expect(info["CFBundleDisplayName"] as? String == "Pop")
         #expect(info["CFBundleExecutable"] as? String == "Pop")
-        #expect(info["CFBundleShortVersionString"] as? String == "1.0.0")
+        #expect(info["CFBundleShortVersionString"] as? String == "1.1.0")
+        #expect(info["CFBundleVersion"] as? String == "2")
         #expect(info["LSUIElement"] as? Bool == true)
     }
 
